@@ -5,12 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "node --dns-result-order=ipv4first --watch src/server.js",
-    "start": "node --dns-result-order=ipv4first src/server.js"
+    "start": "node --dns-result-order=ipv4first src/server.js",
+    "test": "node --test",
+    "reminders": "node --dns-result-order=ipv4first src/notifications/runReminders.js",
+    "import:infrastructure": "node --dns-result-order=ipv4first src/importInfrastructure.js"
   },
   "dependencies": {
+    "@google/genai": "^3.6.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^5.1.0",
-    "pg": "^8.16.3"
+    "pg": "^8.16.3",
+    "web-push": "^3.6.7"
   }
 }

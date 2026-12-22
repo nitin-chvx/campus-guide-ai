@@ -6,6 +6,7 @@ function AIAssistant({
   canViewOnMap,
   selectedBuildingId,
   selectedBuildingName,
+  selectedLocationContext,
   onClearBuildingContext,
 }) {
   const [message, setMessage] = useState("");
@@ -20,6 +21,12 @@ function AIAssistant({
       text: "Hi! I'm the Campus Assistant. I can help you find verified information from the Mangalayatan University directory.",
     },
   ]);
+
+  const startNewConversation = () => {
+    setMessages([{ role: "ai", text: "Hi! I'm the Campus Assistant. I can help with verified campus information and general study questions." }]);
+    setMessage("");
+    onClearBuildingContext?.();
+  };
 
   // =========================================================
   // AUTO SCROLL
@@ -68,8 +75,23 @@ function AIAssistant({
     setIsTyping(true);
 
     try {
-      const requestBody = { message: question };
+      const requestBody = {
+        message: question,
+        history: (isRetry ? messages.slice(0, -1) : messages)
+          .filter((item, index, conversation) => {
+            if (!isRetry || item.role !== "user" || item.text !== question) return true;
+            return index !== conversation.findLastIndex((entry) => entry.role === "user" && entry.text === question);
+          })
+          .filter((item) => (item.role === "user" || item.role === "ai") && item.text && !item.retryQuestion)
+          .slice(-12)
+          .map((item) => ({ role: item.role === "ai" ? "assistant" : "user", content: item.text.slice(0, 1200) })),
+      };
       if (selectedBuildingId) requestBody.buildingId = selectedBuildingId;
+      else if (selectedLocationContext) requestBody.locationContext = selectedLocationContext;
+      else if (/\b(it|its|there|that place|that building|this building|tell me more|more about it|those facilities|that facility)\b/i.test(question)) {
+        const previousBuilding = [...messages].reverse().find((item) => item.role === "ai" && item.buildings?.length)?.buildings?.[0];
+        if (previousBuilding?.id) requestBody.buildingId = previousBuilding.id;
+      }
 
       const response = await fetch(`${apiBaseUrl}/api/chat`, {
         method: "POST",
@@ -124,7 +146,10 @@ function AIAssistant({
                 typeof building.name === "string" &&
                 typeof building.type === "string"
               )
-            : [],
+            : result.contextBuilding?.is_verified === true
+              ? [result.contextBuilding]
+              : [],
+          contextBuilding: result.contextBuilding?.is_verified === true ? result.contextBuilding : null,
         },
       ]);
     } catch (error) {
@@ -195,8 +220,7 @@ function AIAssistant({
           </h1>
 
           <p>
-            Get answers using verified information
-            from your campus directory.
+            Explore verified campus information or get help understanding study topics.
           </p>
 
         </div>
@@ -238,17 +262,17 @@ function AIAssistant({
               <strong>Campus Assistant</strong>
 
               <span>
-                Database-backed campus directory
+                Verified campus data and general study help
               </span>
             </div>
 
           </div>
 
-          {selectedBuildingId && (
+          {(selectedBuildingId || selectedLocationContext) && (
             <div className="assistant-building-context" aria-live="polite">
               <div>
-                <span>ASKING ABOUT</span>
-                <strong>{selectedBuildingName || "Verified campus building"}</strong>
+                <span>{selectedLocationContext ? "UNVERIFIED LOCATION CONTEXT" : "ASKING ABOUT"}</span>
+                <strong>{selectedBuildingName || selectedLocationContext?.name || "Verified campus building"}</strong>
               </div>
               <button
                 type="button"
@@ -263,8 +287,12 @@ function AIAssistant({
 
           <div className="chat-online">
             <span></span>
-            Database mode
+            Campus records + Gemini
           </div>
+
+          <button type="button" className="new-chat-button" onClick={startNewConversation} disabled={isTyping}>
+            New chat
+          </button>
 
         </div>
 
@@ -297,11 +325,9 @@ function AIAssistant({
 
               <div className="message-wrapper">
 
-                {(!msg.buildings || msg.buildings.length === 0) && (
-                  <div className="message-content">
-                    {msg.text}
-                  </div>
-                )}
+                <div className="message-content">
+                  <MessageText text={msg.text} />
+                </div>
 
                 {msg.buildings?.length > 0 && (
                   <div className="building-result-list">
@@ -440,6 +466,7 @@ function AIAssistant({
               onKeyDown={handleKeyDown}
               disabled={isTyping}
               aria-label="Ask the Campus Assistant"
+              aria-describedby="chat-input-hint"
             />
 
 
@@ -456,8 +483,8 @@ function AIAssistant({
 
           </div>
 
-          <small className="input-hint">
-            Press Enter to send
+          <small className="input-hint" id="chat-input-hint">
+            Press Enter to send · Shift + Enter for a new line
           </small>
 
         </div>
@@ -516,14 +543,24 @@ function AIAssistant({
         <span>✦</span>
 
         <p>
-          The Campus Assistant only answers using available
-          verified campus information. It will not
-          guess when information is unavailable.
+          Campus answers use verified directory records. General study explanations are not official university information.
         </p>
 
       </div>
 
     </main>
+  );
+}
+
+function MessageText({ text }) {
+  const lines = text.split(/\r?\n/);
+  return (
+    <div className="message-text" aria-live="polite">
+      {lines.map((line, index) => {
+        const bullet = line.match(/^\s*[-*•]\s+(.+)$/);
+        return <p key={`${index}-${line.slice(0, 20)}`}>{bullet ? `• ${bullet[1]}` : line || "\u00a0"}</p>;
+      })}
+    </div>
   );
 }
 

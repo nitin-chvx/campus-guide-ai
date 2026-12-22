@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import "./App.css";
 import AIAssistant from "./components/AIAssistant";
-import Schedule from "./components/Schedule";
+import LandingPage from "./components/LandingPage";
+import { locationPhotos } from "./data/locationPhotos";
 import { formatScheduleTime, readScheduleEntries } from "./data/scheduleStorage";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -12,9 +13,15 @@ const MAX_MAP_SCALE = 3.2;
    MAP PAGE
    ========================================================= */
 
-function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskAssistant }) {
+function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskAboutLocation }) {
   const [search, setSearch] = useState("");
+  const [roomSearchSnapshot, setRoomSearchSnapshot] = useState({ query: "", status: "idle", results: [], error: "" });
   const [listSelectedLocation, setListSelectedLocation] = useState(null);
+  const [classroomPanel, setClassroomPanel] = useState({ locationId: null, open: false, status: "idle", rooms: [], error: "" });
+  const [actionNotice, setActionNotice] = useState("");
+  const [photoGalleryOpen, setPhotoGalleryOpen] = useState(false);
+  const [photoGalleryIndex, setPhotoGalleryIndex] = useState(0);
+  const classroomRequestRef = useRef(0);
   const [zoom, setZoom] = useState(1);
   const [isMapInteracting, setIsMapInteracting] = useState(false);
   const [mapLayerSize, setMapLayerSize] = useState(null);
@@ -38,6 +45,57 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
   const suppressSheetClickRef = useRef(false);
 
   useEffect(() => {
+    const query = search.trim();
+    if (!query) {
+      setRoomSearchSnapshot({ query, status: "idle", results: [], error: "" });
+      return undefined;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      if (cancelled) return;
+      setRoomSearchSnapshot({ query, status: "loading", results: [], error: "" });
+      try {
+        const results = [];
+        let total = Infinity;
+        for (let offset = 0; offset < total; offset += 50) {
+          const response = await fetch(
+            `${API_BASE_URL}/api/rooms?q=${encodeURIComponent(query)}&limit=50&offset=${offset}`,
+            { cache: "no-store" }
+          );
+          let result = null;
+          try { result = await response.json(); } catch { /* Report a readable API error. */ }
+          if (!response.ok || result?.success !== true || !Array.isArray(result.data)) {
+            throw new Error(response.status >= 500
+              ? "The room directory could not be searched. Check the local migration and import."
+              : result?.message || "Room search is unavailable.");
+          }
+          results.push(...result.data);
+          total = result.total ?? result.count ?? results.length;
+          if (!result.data.length) break;
+        }
+        if (!cancelled) {
+          setRoomSearchSnapshot({ query, status: "ready", results, error: "" });
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setRoomSearchSnapshot({
+            query,
+            status: "error",
+            results: [],
+            error: error instanceof Error ? error.message : "Room search is unavailable.",
+          });
+        }
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [search]);
+
+  useEffect(() => {
     if (!window.matchMedia("(max-width: 600px)").matches) return;
     try {
       const hintShown = window.localStorage.getItem("campus-map-sheet-hint-shown");
@@ -58,6 +116,107 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
   const selectedLocation = verifiedCampusLocations.find((location) =>
     location.id === selectedLocationId && location.is_verified === true
   ) || listSelectedLocation;
+  const selectedLocationPhotos = selectedLocation?.kind === "room"
+    ? []
+    : locationPhotos[selectedLocation?.id] || [];
+
+  useEffect(() => {
+    classroomRequestRef.current += 1;
+    setClassroomPanel({ locationId: selectedLocation?.id || null, open: false, status: "idle", rooms: [], error: "" });
+    setActionNotice("");
+    setPhotoGalleryOpen(false);
+    setPhotoGalleryIndex(0);
+  }, [selectedLocation?.id]);
+
+  useEffect(() => {
+    if (!photoGalleryOpen) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setPhotoGalleryOpen(false);
+      if (selectedLocationPhotos.length < 2) return;
+      if (event.key === "ArrowRight") setPhotoGalleryIndex((index) => (index + 1) % selectedLocationPhotos.length);
+      if (event.key === "ArrowLeft") setPhotoGalleryIndex((index) => (index - 1 + selectedLocationPhotos.length) % selectedLocationPhotos.length);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [photoGalleryOpen, selectedLocationPhotos.length]);
+
+  const loadClassrooms = async (forceReload = false) => {
+    if (!selectedLocation) return;
+    setActionNotice("");
+    if (!forceReload && classroomPanel.locationId === selectedLocation.id && classroomPanel.open) {
+      setClassroomPanel((current) => ({ ...current, open: false }));
+      return;
+    }
+    if (!forceReload && classroomPanel.locationId === selectedLocation.id && ["loading", "ready", "empty"].includes(classroomPanel.status)) {
+      setClassroomPanel((current) => ({ ...current, open: true }));
+      return;
+    }
+
+    const requestId = ++classroomRequestRef.current;
+    setClassroomPanel({ locationId: selectedLocation.id, open: true, status: "loading", rooms: [], error: "" });
+    try {
+      const rooms = [];
+      let total = Infinity;
+      for (let offset = 0; offset < total; offset += 50) {
+        const response = await fetch(`${API_BASE_URL}/api/rooms?limit=50&offset=${offset}`, { cache: "no-store" });
+        const result = await response.json();
+        if (!response.ok || result?.success !== true || !Array.isArray(result.data)) {
+          throw new Error(result?.message || "The room directory is unavailable right now.");
+        }
+        rooms.push(...result.data);
+        total = result.total ?? result.count ?? rooms.length;
+        if (!result.data.length) break;
+      }
+      const targetBuildingId = selectedLocation.kind === "room"
+        ? selectedLocation.buildingId
+        : selectedLocation.id;
+      const targetBlockName = selectedLocation.kind === "room"
+        ? selectedLocation.block
+        : selectedLocation.name;
+      const normalizeBlockName = (value) => String(value || "").trim().toLowerCase().replace(/\s+block$/, "").trim();
+      const matchingRooms = rooms.filter((room) =>
+        (targetBuildingId && String(room.buildingId) === String(targetBuildingId)) ||
+        (targetBlockName && normalizeBlockName(room.block) === normalizeBlockName(targetBlockName))
+      );
+      if (classroomRequestRef.current === requestId) {
+        setClassroomPanel({ locationId: selectedLocation.id, open: true, status: matchingRooms.length ? "ready" : "empty", rooms: matchingRooms, error: "" });
+      }
+    } catch (error) {
+      if (classroomRequestRef.current === requestId) {
+        setClassroomPanel({ locationId: selectedLocation.id, open: true, status: "error", rooms: [], error: error instanceof Error ? error.message : "The room directory is unavailable right now." });
+      }
+    }
+  };
+
+  const hasSavedCoordinates = Boolean(
+    selectedLocation?.latitude !== null && selectedLocation?.latitude !== undefined && selectedLocation.latitude !== "" &&
+    selectedLocation?.longitude !== null && selectedLocation?.longitude !== undefined && selectedLocation.longitude !== "" &&
+    Number.isFinite(Number(selectedLocation?.latitude)) &&
+    Number(selectedLocation.latitude) >= -90 && Number(selectedLocation.latitude) <= 90 &&
+    Number.isFinite(Number(selectedLocation?.longitude)) &&
+    Number(selectedLocation.longitude) >= -180 && Number(selectedLocation.longitude) <= 180
+  );
+
+  const openDirections = () => {
+    if (!hasSavedCoordinates) {
+      setActionNotice("Directions are unavailable because this location has no saved coordinates.");
+      return;
+    }
+    const destination = `${Number(selectedLocation.latitude)},${Number(selectedLocation.longitude)}`;
+    const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=walking`;
+    window.open(url, "_blank", "noopener,noreferrer");
+    setActionNotice(`Google Maps will use your current location for walking directions. The saved pin may not mark an accessible entrance${selectedLocation.is_verified === true ? "." : "; this location is unverified."}`);
+  };
+
+  const openPhotos = () => {
+    setActionNotice("");
+    if (!selectedLocationPhotos.length) {
+      setActionNotice("No photos are available for this location.");
+      return;
+    }
+    setPhotoGalleryIndex(0);
+    setPhotoGalleryOpen(true);
+  };
 
   useEffect(() => {
     selectedListItemRef.current?.scrollIntoView({
@@ -112,21 +271,35 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
     return "•";
   };
 
-  const filteredLocations = verifiedCampusLocations.filter((location) => {
-    const query = search.toLowerCase().trim();
-
-    if (!query) return true;
-    return location.name.toLowerCase().includes(query);
+  const searchQuery = search.toLowerCase().trim();
+  const filteredBuildings = (searchQuery ? campusLocations : verifiedCampusLocations).filter((location) => {
+    if (!searchQuery) return true;
+    return location.name.toLowerCase().includes(searchQuery);
   });
+  const matchedRooms = search.trim() && roomSearchSnapshot.query === search.trim() && roomSearchSnapshot.status === "ready"
+    ? roomSearchSnapshot.results.map((room) => ({
+        ...room,
+        kind: "room",
+        name: room.roomNumber,
+        type: room.roomType || "Room record",
+      }))
+    : [];
+  const filteredLocations = [...new Map(
+    [...filteredBuildings, ...matchedRooms].map((location) => [location.id, location])
+  ).values()];
+  const roomSearchState = !search.trim()
+    ? "idle"
+    : roomSearchSnapshot.query === search.trim()
+      ? roomSearchSnapshot.status
+      : "loading";
 
   const hasValidCoordinates = Boolean(
-    selectedLocation?.is_verified === true &&
-    Number.isFinite(selectedLocation.latitude) &&
-    selectedLocation.latitude >= -90 &&
-    selectedLocation.latitude <= 90 &&
-    Number.isFinite(selectedLocation.longitude) &&
-    selectedLocation.longitude >= -180 &&
-    selectedLocation.longitude <= 180
+    Number.isFinite(selectedLocation?.latitude) &&
+    selectedLocation?.latitude >= -90 &&
+    selectedLocation?.latitude <= 90 &&
+    Number.isFinite(selectedLocation?.longitude) &&
+    selectedLocation?.longitude >= -180 &&
+    selectedLocation?.longitude <= 180
   );
 
   const clampMapTransform = (transform) => {
@@ -577,7 +750,7 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
 
           </div>
 
-          {/* Selected building details are kept below the image canvas. */}
+          {/* Selected location details are kept below the image canvas. */}
             {/* SELECTED LOCATION INFORMATION */}
 
             {selectedLocation && (
@@ -588,34 +761,129 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
                 </div>
 
                 <div className="map-selected-content">
-                  <span>{selectedLocation.type || "Campus location"}</span>
+                  <span>{selectedLocation.kind === "room"
+                    ? `Room record · ${selectedLocation.block || "Block unavailable"}`
+                    : selectedLocation.type || "Campus location"}</span>
                   <strong>{selectedLocation.name}</strong>
-                  <dl className="map-selected-details">
-                    <div>
-                      <dt>Description</dt>
-                      <dd>{selectedLocation.description || "Unavailable in verified records."}</dd>
+                  {selectedLocation.kind !== "room" && selectedLocation.is_verified !== true && (
+                    <span className="location-unverified-label">Unverified</span>
+                  )}
+                  {selectedLocationPhotos.length > 0 && (
+                    <div className="map-selected-gallery" aria-label={`${selectedLocation.name} photos`}>
+                      {selectedLocationPhotos.map((photo, index) => (
+                        <figure className="map-selected-gallery-item" key={`${selectedLocation.id}-${photo.src}-${index}`}>
+                          <img src={photo.src} alt={photo.altText} />
+                          {photo.caption && <figcaption>{photo.caption}</figcaption>}
+                        </figure>
+                      ))}
                     </div>
-                    <div>
-                      <dt>Zone</dt>
-                      <dd>{selectedLocation.zone || "Unavailable in verified records."}</dd>
-                    </div>
-                    <div>
-                      <dt>Coordinates</dt>
-                      <dd>
-                        {hasValidCoordinates
-                          ? `${selectedLocation.latitude}, ${selectedLocation.longitude}`
-                          : "Coordinates unavailable"}
-                      </dd>
-                    </div>
-                  </dl>
-                  {selectedLocation.is_verified === true && selectedLocation.id && (
-                    <button
-                      type="button"
-                      className="map-selected-assistant"
-                      onClick={() => onAskAssistant?.(selectedLocation.id)}
-                    >
-                      Ask Campus Assistant
-                    </button>
+                  )}
+                  {selectedLocation.kind === "room" ? (
+                    <>
+                      <dl className="map-selected-details">
+                        {[
+                          ["Room number", selectedLocation.roomNumber],
+                          ["Block", selectedLocation.block],
+                          ["Floor", selectedLocation.floor],
+                          ["Room type", selectedLocation.roomType],
+                          ["Academic unit", selectedLocation.academicUnit],
+                          ["Seating capacity", selectedLocation.seatingCapacity],
+                          ["Projector / LCD", selectedLocation.projectorLcd],
+                          ["Remarks", selectedLocation.remarks],
+                          ["Sharing status", selectedLocation.sharingStatus],
+                        ].map(([label, value]) => (
+                          <div key={label}>
+                            <dt>{label}</dt>
+                            <dd>{value === null || value === undefined || value === ""
+                              ? "Unavailable in source record."
+                              : value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                      {selectedLocation.qualityFlags?.length > 0 && (
+                        <p className="room-quality-note" role="note">
+                          {selectedLocation.qualityFlags.includes("duplicate_block_floor_room")
+                            ? "This room number appears more than once on this block and floor. Check the source row before choosing."
+                            : selectedLocation.qualityFlags.includes("duplicate_room_number_in_block")
+                              ? "This room number is listed more than once in this block. The floor shown distinguishes this record."
+                              : "Some source fields are incomplete; missing values are left unknown."}
+                        </p>
+                      )}
+                      <div className="location-status">
+                        Infrastructure source Â· {selectedLocation.sourceDate ? new Date(selectedLocation.sourceDate).toLocaleDateString() : "date unavailable"} Â· row {selectedLocation.sourceRow}
+                      </div>
+                      <p className="room-quality-note">Room coordinates are not provided; no map marker is shown.</p>
+                    </>
+                  ) : (
+                    <>
+                      <dl className="map-selected-details">
+                        <div>
+                          <dt>Description</dt>
+                          <dd>{selectedLocation.description || "Unavailable in verified records."}</dd>
+                        </div>
+                        <div>
+                          <dt>Zone</dt>
+                          <dd>{selectedLocation.zone || "Unavailable in verified records."}</dd>
+                        </div>
+                        <div>
+                          <dt>Coordinates</dt>
+                          <dd>
+                            {hasValidCoordinates
+                              ? `${selectedLocation.latitude}, ${selectedLocation.longitude}`
+                              : "Coordinates unavailable"}
+                          </dd>
+                        </div>
+                      </dl>
+                    </>
+                  )}
+
+                  <div className="map-selected-actions" aria-label="Location actions">
+                    <button type="button" onClick={loadClassrooms}>Find Classrooms</button>
+                    <button type="button" onClick={openDirections}>Get Directions</button>
+                    <button type="button" onClick={openPhotos}>View Photos</button>
+                    <button type="button" onClick={() => onAskAboutLocation?.(selectedLocation)}>Ask About It (AI)</button>
+                  </div>
+
+                  {!selectedLocationPhotos.length && (
+                    <p className="map-selected-action-note">No photos are available for this location.</p>
+                  )}
+                  {hasSavedCoordinates && (
+                    <p className="map-selected-action-note">
+                      Directions use saved coordinates as a map pin; the pin may not mark an accessible entrance{selectedLocation.is_verified === true ? "." : " and is unverified."}
+                    </p>
+                  )}
+                  {actionNotice && <p className="map-selected-action-notice" role="status">{actionNotice}</p>}
+
+                  {classroomPanel.open && classroomPanel.locationId === selectedLocation.id && (
+                    <section className="map-classroom-panel" aria-live="polite">
+                      <div className="map-classroom-panel-heading">
+                        <h3>Classrooms</h3>
+                        <button type="button" onClick={() => setClassroomPanel((current) => ({ ...current, open: false }))} aria-label="Close classroom list">×</button>
+                      </div>
+                      {classroomPanel.status === "loading" && <p role="status">Loading rooms linked to this location…</p>}
+                      {classroomPanel.status === "error" && (
+                        <>
+                          <p role="status">{classroomPanel.error}</p>
+                          <button type="button" className="map-classroom-retry" onClick={() => loadClassrooms(true)}>Try again</button>
+                        </>
+                      )}
+                      {classroomPanel.status === "empty" && <p>No room records are linked to this building or block.</p>}
+                      {classroomPanel.status === "ready" && (
+                        <ul className="map-classroom-list">
+                          {classroomPanel.rooms.map((room) => (
+                            <li key={room.id}>
+                              <strong>{room.roomNumber || "Room number unavailable"}</strong>
+                              <span>{room.block || "Block unavailable"}</span>
+                              <dl>
+                                {[["Floor", room.floor], ["Department", room.academicUnit], ["Room type", room.roomType]]
+                                  .filter(([, value]) => value !== null && value !== undefined && value !== "")
+                                  .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+                              </dl>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
                   )}
                 </div>
 
@@ -698,9 +966,9 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
             <input
               type="text"
               value={search}
-              aria-label="Search verified campus buildings by name"
+              aria-label="Search campus buildings and rooms"
               onChange={(event) => updateSearch(event.target.value)}
-              placeholder="Search locations..."
+              placeholder="Search buildings or rooms..."
             />
 
             {search && (
@@ -719,7 +987,21 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
 
           <div className="location-list" aria-live="polite">
 
-            {search && filteredLocations.length === 0 && (
+            {search && roomSearchState === "loading" && (
+              <div className="location-search-empty" role="status">
+                Searching room records...
+              </div>
+            )}
+
+            {search && roomSearchState === "error" && (
+              <div className="location-search-empty" role="status">
+                {roomSearchSnapshot.query === search.trim()
+                  ? roomSearchSnapshot.error
+                  : "Room search is unavailable."}
+              </div>
+            )}
+
+            {search && filteredLocations.length === 0 && !["loading", "error"].includes(roomSearchState) && (
               <div className="location-search-empty">
                 No locations match “{search}”.
               </div>
@@ -749,6 +1031,18 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
                     <strong>
                       {location.name}
                     </strong>
+
+                    {location.kind !== "room" && location.is_verified !== true && (
+                      <span className="location-unverified-label">Unverified</span>
+                    )}
+
+                    {location.kind === "room" && (
+                      <span>
+                        {location.block || "Block unavailable"}
+                        {location.floor == null ? " · Floor unavailable" : ` · Floor ${location.floor}`}
+                        {location.roomType ? ` · ${location.roomType}` : " · Room type unavailable"}
+                      </span>
+                    )}
 
                     <span>
                       {location.type}
@@ -802,6 +1096,29 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
         </aside>
 
       </section>
+      {photoGalleryOpen && selectedLocationPhotos[photoGalleryIndex] && (
+        <div
+          className="map-photo-viewer-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPhotoGalleryOpen(false);
+          }}
+        >
+          <section className="map-photo-viewer" role="dialog" aria-modal="true" aria-label={`${selectedLocation.name} photo gallery`}>
+            <button className="map-photo-viewer-close" type="button" onClick={() => setPhotoGalleryOpen(false)} aria-label="Close photo gallery">×</button>
+            <figure>
+              <img src={selectedLocationPhotos[photoGalleryIndex].src} alt={selectedLocationPhotos[photoGalleryIndex].altText} />
+              {selectedLocationPhotos[photoGalleryIndex].caption && <figcaption>{selectedLocationPhotos[photoGalleryIndex].caption}</figcaption>}
+            </figure>
+            {selectedLocationPhotos.length > 1 && (
+              <div className="map-photo-viewer-controls">
+                <button type="button" onClick={() => setPhotoGalleryIndex((index) => (index - 1 + selectedLocationPhotos.length) % selectedLocationPhotos.length)} aria-label="Previous photo">Previous</button>
+                <span>{photoGalleryIndex + 1} / {selectedLocationPhotos.length}</span>
+                <button type="button" onClick={() => setPhotoGalleryIndex((index) => (index + 1) % selectedLocationPhotos.length)} aria-label="Next photo">Next</button>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </main>
   );
 }
@@ -812,16 +1129,30 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
    ========================================================= */
 
 function App() {
+  const [hasEnteredCampus, setHasEnteredCampus] = useState(false);
+  const [isEnteringCampus, setIsEnteringCampus] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedLocation, setSelectedLocation] = useState(null);
   const [activePage, setActivePage] = useState("home");
   const [mapSelectionId, setMapSelectionId] = useState(null);
   const [assistantBuildingId, setAssistantBuildingId] = useState(null);
+  const [assistantLocationContext, setAssistantLocationContext] = useState(null);
   const [campusLocations, setCampusLocations] = useState([]);
+  const [roomSearchSnapshot, setRoomSearchSnapshot] = useState({ query: "", status: "idle", results: [] });
   const [locationsLoading, setLocationsLoading] = useState(true);
   const [locationsError, setLocationsError] = useState("");
   const [homeScheduleEntries, setHomeScheduleEntries] = useState(readScheduleEntries);
   const [scheduleClock, setScheduleClock] = useState(() => new Date());
+
+  useEffect(() => {
+    if (!isEnteringCampus) return undefined;
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => {
+      setHasEnteredCampus(true);
+      setIsEnteringCampus(false);
+    }, prefersReducedMotion ? 260 : 1050);
+    return () => window.clearTimeout(timer);
+  }, [isEnteringCampus]);
 
   useEffect(() => {
     if (activePage === "home") {
@@ -833,6 +1164,48 @@ function App() {
     const timer = window.setInterval(() => setScheduleClock(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    const query = search.trim();
+    if (!query) return undefined;
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      if (cancelled) return;
+      setRoomSearchSnapshot({ query, status: "loading", results: [] });
+      try {
+        const results = [];
+        let total = Infinity;
+        for (let offset = 0; offset < total; offset += 50) {
+          const response = await fetch(
+            `${API_BASE_URL}/api/rooms?q=${encodeURIComponent(query)}&limit=50&offset=${offset}`,
+            { cache: "no-store" }
+          );
+          const result = await response.json();
+          if (!response.ok || result?.success !== true || !Array.isArray(result.data)) {
+            throw new Error(response.status >= 500
+              ? "The room directory could not be searched. Check the local migration and import."
+              : result?.message || "Room search is unavailable.");
+          }
+          results.push(...result.data);
+          total = result.total ?? result.count ?? results.length;
+          if (!result.data.length) break;
+        }
+        if (!cancelled) {
+          setRoomSearchSnapshot({ query, status: "ready", results, error: "" });
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setRoomSearchSnapshot({ query, status: "error", results: [], error: error.message });
+        }
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [search]);
 
   const todayName = scheduleClock.toLocaleDateString("en-US", { weekday: "long" });
   const currentMinutes = scheduleClock.getHours() * 60 + scheduleClock.getMinutes();
@@ -859,6 +1232,7 @@ function App() {
     : null;
 
   useEffect(() => {
+    if (!hasEnteredCampus) return undefined;
     let cancelled = false;
 
     const loadCampusLocations = async () => {
@@ -903,9 +1277,9 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [hasEnteredCampus]);
 
-  const searchResults = campusLocations.filter((location) => {
+  const buildingSearchResults = campusLocations.filter((location) => {
     const query = search.toLowerCase().trim();
 
     if (!query) return false;
@@ -922,6 +1296,25 @@ function App() {
 
     return searchableText.includes(query);
   });
+
+  const searchResults = [
+    ...(roomSearchSnapshot.query === search.trim() && roomSearchSnapshot.status === "ready" ? roomSearchSnapshot.results : []).map((room) => ({
+      ...room,
+      kind: "room",
+      name: room.roomNumber,
+      type: room.roomType || "Room record",
+      description: [room.block, room.floor == null ? null : `Floor ${room.floor}`].filter(Boolean).join(" · "),
+    })),
+    ...buildingSearchResults,
+  ];
+  const selectedLocationPhotos = selectedLocation?.kind === "room"
+    ? []
+    : locationPhotos[selectedLocation?.id] || [];
+  const roomSearchState = !search.trim()
+    ? "idle"
+    : roomSearchSnapshot.query === search.trim()
+      ? roomSearchSnapshot.status
+      : "loading";
 
   const quickPlaces = [
     {
@@ -1019,6 +1412,34 @@ function App() {
     if (!building) return;
 
     setAssistantBuildingId(building.id);
+    setAssistantLocationContext(null);
+    scrollToPageTop();
+    setActivePage("ai");
+  };
+
+  const openAssistantForLocation = (location) => {
+    if (!location) return;
+    if (location.is_verified === true && location.id) {
+      openAssistantForBuilding(location.id);
+      return;
+    }
+    setAssistantBuildingId(null);
+    setAssistantLocationContext({
+      id: location.id,
+      kind: location.kind === "room" ? "room" : "location",
+      name: location.name,
+      type: location.type,
+      description: location.description,
+      zone: location.zone,
+      block: location.block,
+      floor: location.floor,
+      roomNumber: location.roomNumber,
+      roomType: location.roomType,
+      academicUnit: location.academicUnit,
+      latitude: location.latitude !== null && location.latitude !== undefined && location.latitude !== "" && Number.isFinite(Number(location.latitude)) ? Number(location.latitude) : undefined,
+      longitude: location.longitude !== null && location.longitude !== undefined && location.longitude !== "" && Number.isFinite(Number(location.longitude)) ? Number(location.longitude) : undefined,
+      isVerified: false,
+    });
     scrollToPageTop();
     setActivePage("ai");
   };
@@ -1026,17 +1447,25 @@ function App() {
   const goAI = () => {
     scrollToPageTop();
     setAssistantBuildingId(null);
+    setAssistantLocationContext(null);
     setActivePage("ai");
     setSearch("");
     setSelectedLocation(null);
   };
 
-  const goSchedule = () => {
-    scrollToPageTop();
-    setActivePage("schedule");
-    setSearch("");
-    setSelectedLocation(null);
+  const enterCampus = (campusId) => {
+    if (campusId !== "mangalayatan") return;
+    if (!hasEnteredCampus && !isEnteringCampus) setIsEnteringCampus(true);
   };
+
+  if (!hasEnteredCampus) {
+    return (
+      <LandingPage
+        isEntering={isEnteringCampus}
+          onEnterCampus={enterCampus}
+      />
+    );
+  }
 
   return (
     <div className="app">
@@ -1064,7 +1493,7 @@ function App() {
 
         </button>
 
-        <nav className="desktop-nav">
+        <nav className="desktop-nav" aria-label="Primary navigation">
 
           <button
             className={`nav-link ${
@@ -1091,14 +1520,6 @@ function App() {
             onClick={goAI}
           >
             AI Assistant
-          </button>
-
-          <button
-            className={`nav-link ${activePage === "schedule" ? "active" : ""}`}
-            type="button"
-            onClick={goSchedule}
-          >
-            Schedule
           </button>
 
         </nav>
@@ -1128,16 +1549,8 @@ function App() {
           selectedBuildingName={campusLocations.find((location) =>
             location.id === assistantBuildingId && location.is_verified === true
           )?.name || ""}
-          onClearBuildingContext={() => setAssistantBuildingId(null)}
-        />
-
-      ) : activePage === "schedule" ? (
-
-        <Schedule
-          campusLocations={campusLocations}
-          locationsLoading={locationsLoading}
-          locationsError={locationsError}
-          onViewOnMap={handleViewBuildingOnMap}
+          selectedLocationContext={assistantLocationContext}
+          onClearBuildingContext={() => { setAssistantBuildingId(null); setAssistantLocationContext(null); }}
         />
 
       ) : activePage === "map" ? (
@@ -1146,7 +1559,7 @@ function App() {
           campusLocations={campusLocations}
           selectedLocationId={mapSelectionId}
           onClearSelection={() => setMapSelectionId(null)}
-          onAskAssistant={openAssistantForBuilding}
+          onAskAboutLocation={openAssistantForLocation}
         />
 
       ) : (
@@ -1294,8 +1707,9 @@ function App() {
                         </strong>
 
                         <span>
-                          {location.type} ·{" "}
-                          {location.description}
+                          {location.kind === "room"
+                            ? `${location.block}${location.floor == null ? "" : ` · Floor ${location.floor}`}${location.roomType ? ` · ${location.roomType}` : " · Room type unavailable"}`
+                            : `${location.type} · ${location.description}`}
                         </span>
 
                       </div>
@@ -1308,6 +1722,13 @@ function App() {
 
                   ))
 
+                ) : roomSearchState === "loading" ? (
+                  <div className="no-results" role="status">Searching room records…</div>
+                ) : roomSearchState === "error" ? (
+                  <div className="no-results" role="status">
+                    <strong>Room search is unavailable</strong>
+                    <span>{roomSearchSnapshot.query === search.trim() ? roomSearchSnapshot.error : "Check the local room directory setup."}</span>
+                  </div>
                 ) : (
 
                   <div className="no-results">
@@ -1333,7 +1754,20 @@ function App() {
 
             {selectedLocation && (
 
-              <div className="location-details">
+              <div className={`location-details${selectedLocationPhotos[0] ? " has-photo" : ""}`}>
+
+                {selectedLocationPhotos[0] && (
+                  <figure className="location-photo-frame">
+                    <img
+                      className="location-photo"
+                      src={selectedLocationPhotos[0].src}
+                      alt={selectedLocationPhotos[0].altText}
+                    />
+                    {selectedLocationPhotos[0].caption && (
+                      <figcaption>{selectedLocationPhotos[0].caption}</figcaption>
+                    )}
+                  </figure>
+                )}
 
                 <div className="location-details-header">
 
@@ -1359,16 +1793,88 @@ function App() {
                 <div className="location-details-content">
 
                   <span className="location-type">
-                    {selectedLocation.type}
+                    {selectedLocation.kind === "room" ? `Room record · ${selectedLocation.block}` : selectedLocation.type}
                   </span>
 
                   <h2>
                     {selectedLocation.name}
                   </h2>
 
-                  <p>
-                    {selectedLocation.description}
-                  </p>
+                  {selectedLocation.kind !== "room" && (
+                    <dl className="location-info-grid">
+                      <div className="location-info-description">
+                        <dt>Description</dt>
+                        <dd>
+                          {selectedLocation.is_verified === true && selectedLocation.description
+                            ? selectedLocation.description
+                            : "Unavailable in verified records."}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Verification</dt>
+                        <dd>
+                          <span className={`location-verification-pill${selectedLocation.is_verified === true ? " is-verified" : " is-unverified"}`}>
+                            {selectedLocation.is_verified === true ? "Verified" : "Unverified"}
+                          </span>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Coordinates / map position</dt>
+                        <dd>
+                          {selectedLocation.is_verified === true &&
+                          Number.isFinite(selectedLocation.latitude) &&
+                          selectedLocation.latitude >= -90 &&
+                          selectedLocation.latitude <= 90 &&
+                          Number.isFinite(selectedLocation.longitude) &&
+                          selectedLocation.longitude >= -180 &&
+                          selectedLocation.longitude <= 180
+                            ? `${selectedLocation.latitude}, ${selectedLocation.longitude}`
+                            : "Unavailable — no verified coordinates."}
+                        </dd>
+                      </div>
+                      {selectedLocation.is_verified === true && selectedLocation.zone && (
+                        <div>
+                          <dt>Zone</dt>
+                          <dd>{selectedLocation.zone}</dd>
+                        </div>
+                      )}
+                    </dl>
+                  )}
+
+                  {selectedLocation.kind === "room" && (
+                    <>
+                      {selectedLocation.qualityFlags?.length > 0 && (
+                        <p className="room-quality-note" role="note">
+                          {selectedLocation.qualityFlags.includes("duplicate_block_floor_room")
+                            ? "This room number appears more than once on this block and floor. Check the source row before choosing."
+                            : selectedLocation.qualityFlags.includes("duplicate_room_number_in_block")
+                              ? "This room number is listed more than once in this block. The floor shown distinguishes this record."
+                              : "Some source fields are incomplete; missing values are left unknown."}
+                        </p>
+                      )}
+                      <dl className="room-detail-grid">
+                        {[
+                          ["Block", selectedLocation.block],
+                          ["Floor", selectedLocation.floor],
+                          ["Academic unit", selectedLocation.academicUnit],
+                          ["Room type", selectedLocation.roomType],
+                          ["Seating capacity", selectedLocation.seatingCapacity],
+                          ["Projector / LCD", selectedLocation.projectorLcd],
+                          ["Remarks", selectedLocation.remarks],
+                          ["Sharing status", selectedLocation.sharingStatus],
+                        ].filter(([, value]) => value !== null && value !== undefined && value !== "").map(([label, value]) => (
+                          <div key={label}>
+                            <dt>{label}</dt>
+                            <dd>{value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                      <div className="location-status">
+                        <i></i>
+                        Infrastructure source · {selectedLocation.sourceDate ? new Date(selectedLocation.sourceDate).toLocaleDateString() : "date unavailable"} · row {selectedLocation.sourceRow}
+                      </div>
+                    </>
+                  )}
 
                   {selectedLocation.keywords?.length > 0 && (
 
@@ -1386,22 +1892,37 @@ function App() {
 
                   )}
 
-                  <div className="location-status">
+                  {selectedLocation.kind !== "room" && selectedLocation.is_verified === true && (
+                    <>
+                      <button
+                        className="location-map-button"
+                        onClick={goMap}
+                        type="button"
+                      >
+                        View on campus map
+                        <span>→</span>
+                      </button>
+                    </>
+                  )}
 
-                    <i></i>
-
-                    Information from verified campus data
-
-                  </div>
-
-                  <button
-                    className="location-map-button"
-                    onClick={goMap}
-                    type="button"
-                  >
-                    View on campus map
-                    <span>→</span>
-                  </button>
+                  <aside className="location-ai-panel">
+                    <div className="location-ai-heading">
+                      <span className="location-ai-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none">
+                          <path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M5.99 5.99l2.12 2.12m7.78 7.78 2.12 2.12m0-12.02-2.12 2.12m-7.78 7.78-2.12 2.12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                          <circle cx="12" cy="12" r="3.1" stroke="currentColor" strokeWidth="1.8" />
+                        </svg>
+                      </span>
+                      <span>
+                        <strong>Explore this location</strong>
+                        <small>Have questions about this place?</small>
+                      </span>
+                    </div>
+                    <button className="location-ai-button" onClick={goAI} type="button">
+                      Ask AI about this location
+                      <span aria-hidden="true">&rarr;</span>
+                    </button>
+                  </aside>
 
                 </div>
 
@@ -1482,14 +2003,6 @@ function App() {
 
                   </div>
 
-                  <button
-                    className="schedule-link"
-                    type="button"
-                    onClick={goSchedule}
-                  >
-                    View schedule →
-                  </button>
-
                 </div>
 
 
@@ -1507,13 +2020,9 @@ function App() {
                       <h3>{homeNextClass.subject}</h3>
                       <p>{homeNextClass.place || "Location not specified"}</p>
                     </div>
-                    {homeClassBuilding ? (
+                    {homeClassBuilding && (
                       <button className="navigate-button" type="button" onClick={() => handleViewBuildingOnMap(homeClassBuilding)}>
                         View on map <span aria-hidden="true">&rarr;</span>
-                      </button>
-                    ) : (
-                      <button className="navigate-button" type="button" onClick={goSchedule}>
-                        View schedule <span aria-hidden="true">&rarr;</span>
                       </button>
                     )}
                   </div>
@@ -1525,9 +2034,6 @@ function App() {
                       <h3>No classes scheduled</h3>
                       <p>Your schedule is clear for today.</p>
                     </div>
-                    <button className="navigate-button" type="button" onClick={goSchedule}>
-                      Open schedule <span aria-hidden="true">&rarr;</span>
-                    </button>
                   </div>
                 )}
 
@@ -1583,7 +2089,7 @@ function App() {
           MOBILE NAV
           ===================================================== */}
 
-      <nav className="mobile-nav">
+      <nav className="mobile-nav" aria-label="Primary navigation">
 
         <button
           className={`mobile-nav-item ${
@@ -1616,15 +2122,6 @@ function App() {
         >
           <span>✦</span>
           <small>AI</small>
-        </button>
-
-        <button
-          className={`mobile-nav-item ${activePage === "schedule" ? "active" : ""}`}
-          type="button"
-          onClick={goSchedule}
-        >
-          <span>▣</span>
-          <small>Schedule</small>
         </button>
 
       </nav>

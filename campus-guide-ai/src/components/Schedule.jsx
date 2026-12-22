@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SCHEDULE_STORAGE_KEY } from "../data/scheduleStorage";
+import {
+  disableBrowserNotifications,
+  checkBrowserNotifications,
+  enableBrowserNotifications,
+  supportsWebPush,
+  syncBrowserSchedule,
+} from "../data/pushNotifications";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const EMPTY_FORM = {
@@ -34,6 +41,9 @@ function Schedule({ campusLocations, locationsLoading, locationsError, onViewOnM
   const [form, setForm] = useState(EMPTY_FORM);
   const [formError, setFormError] = useState("");
   const [storageError, setStorageError] = useState("");
+  const [notificationStatus, setNotificationStatus] = useState("checking");
+  const [notificationMessage, setNotificationMessage] = useState("");
+  const [notificationBusy, setNotificationBusy] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const submissionGuard = useRef(false);
 
@@ -55,6 +65,40 @@ function Schedule({ campusLocations, locationsLoading, locationsError, onViewOnM
       setStorageLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const checkNotifications = async () => {
+      if (storageLoading) return;
+      if (!supportsWebPush()) {
+        if (active) setNotificationStatus("unsupported");
+        return;
+      }
+      if (Notification.permission === "denied") {
+        if (active) setNotificationStatus("denied");
+        return;
+      }
+      if (Notification.permission === "granted") {
+        try {
+          const subscribed = await checkBrowserNotifications();
+          if (subscribed) {
+            if (active) setNotificationStatus("enabled");
+            syncBrowserSchedule(classes).catch(() => {
+              if (active) setNotificationMessage("Your saved schedule could not sync. Check your connection to restore reminders.");
+            });
+            return;
+          }
+        } catch {
+          if (active) setNotificationMessage("Notification status could not be checked. Check your connection and reload this page.");
+          if (active) setNotificationStatus("ready");
+          return;
+        }
+      }
+      if (active) setNotificationStatus("ready");
+    };
+    checkNotifications();
+    return () => { active = false; };
+  }, [classes, storageLoading]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
@@ -86,6 +130,29 @@ function Schedule({ campusLocations, locationsLoading, locationsError, onViewOnM
     } catch {
       setStorageError("Your browser could not save this schedule. Check available local storage and try again.");
       return false;
+    }
+  };
+
+  const handleNotificationToggle = async () => {
+    if (notificationBusy) return;
+    setNotificationBusy(true);
+    setNotificationMessage("");
+    try {
+      if (notificationStatus === "enabled") {
+        await disableBrowserNotifications();
+        setNotificationStatus("ready");
+        setNotificationMessage("Notifications are disabled for this browser.");
+      } else {
+        await enableBrowserNotifications(classes);
+        setNotificationStatus("enabled");
+        setNotificationMessage("Class reminders are enabled for this browser.");
+      }
+    } catch (error) {
+      if (supportsWebPush() && Notification.permission === "denied") setNotificationStatus("denied");
+      else if (notificationStatus === "checking") setNotificationStatus("ready");
+      setNotificationMessage(error?.message || "Could not update notification settings. Please try again.");
+    } finally {
+      setNotificationBusy(false);
     }
   };
 
@@ -196,6 +263,36 @@ function Schedule({ campusLocations, locationsLoading, locationsError, onViewOnM
       </header>
 
       {storageError && <div className="schedule-alert" role="status">{storageError}</div>}
+
+      <section className="schedule-notification-card" aria-label="Class reminders">
+        <div className="schedule-notification-copy">
+        <span className="schedule-notification-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+            <path d="M10 21h4" />
+          </svg>
+        </span>
+          <div>
+            <strong>Class reminders</strong>
+            <p>{notificationStatus === "enabled"
+              ? "Get a reminder 10 minutes before class and when it starts."
+              : "Enable browser notifications for reminders before each class."}</p>
+            {notificationMessage && <small role="status">{notificationMessage}</small>}
+            {notificationStatus === "denied" && <small role="status">Notifications are blocked in this browser. Change site permissions in browser settings to enable them.</small>}
+            {notificationStatus === "unsupported" && <small role="status">Push notifications are not supported by this browser. Schedule entries still save on this device.</small>}
+          </div>
+        </div>
+        {notificationStatus !== "unsupported" && (
+          <button
+            type="button"
+            className="schedule-notification-button"
+            onClick={handleNotificationToggle}
+            disabled={notificationBusy || notificationStatus === "checking" || notificationStatus === "denied"}
+          >
+            {notificationBusy ? "Please wait…" : notificationStatus === "enabled" ? "Disable notifications" : notificationStatus === "denied" ? "Blocked in browser" : "Enable notifications"}
+          </button>
+        )}
+      </section>
 
       <section className="schedule-overview" aria-labelledby="today-overview-title">
         <div className="schedule-overview-heading">

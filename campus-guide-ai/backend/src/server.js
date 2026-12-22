@@ -1,18 +1,42 @@
 import express from 'express';
+import process from 'node:process';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { testDatabaseConnection } from './db.js';
 import buildingsRouter from './routes/buildings.js';
 import chatRouter from './routes/chat.js';
+import notificationsRouter from './routes/notifications.js';
+import infrastructureRouter from './routes/infrastructure.js';
 
 dotenv.config();
 
 const app = express();
 const PORT = Number(process.env.PORT || 5000);
+const localDevelopmentOrigins = new Set([
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+]);
+const configuredFrontendOrigin = process.env.FRONTEND_URL || 'http://localhost:5173';
+const isProduction = process.env.NODE_ENV === 'production' ||
+  Boolean(process.env.FRONTEND_URL && !localDevelopmentOrigins.has(process.env.FRONTEND_URL));
+const allowedFrontendOrigins = new Set([configuredFrontendOrigin]);
+
+if (!isProduction) {
+  for (const origin of localDevelopmentOrigins) {
+    allowedFrontendOrigins.add(origin);
+  }
+}
+
+// Render forwards the original client address in X-Forwarded-For.
+app.set('trust proxy', 1);
 
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+    origin(origin, callback) {
+      callback(null, Boolean(origin && allowedFrontendOrigins.has(origin)));
+    },
   })
 );
 
@@ -46,6 +70,8 @@ app.get('/api/health', async (_req, res) => {
 
 app.use('/api/buildings', buildingsRouter);
 app.use('/api/chat', chatRouter);
+app.use('/api/notifications', notificationsRouter);
+app.use('/api', infrastructureRouter);
 
 app.use((_req, res) => {
   res.status(404).json({

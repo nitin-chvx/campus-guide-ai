@@ -1,5 +1,7 @@
 const SAFE_MESSAGES = {
   quota: "Provider quota or rate limit reached.",
+  gateway_timeout: "Provider gateway timed out.",
+  timeout: "Provider request timed out.",
   authentication: "Provider authentication or project permission was rejected.",
   invalid_request: "Provider rejected the request as invalid.",
   model_endpoint: "Configured provider model or endpoint was not found.",
@@ -15,6 +17,7 @@ function classifyHttpStatus(status) {
   if (status === 400) return "invalid_request";
   if (status === 404) return "model_endpoint";
   if (status === 503) return "unavailable";
+  if (status === 504) return "gateway_timeout";
   return "other";
 }
 
@@ -29,6 +32,7 @@ export class ProviderApiError extends Error {
     this.providerNumericCode = providerError?.code ?? null;
     this.category = category;
     this.safeMessage = SAFE_MESSAGES[category];
+    this.retryAfterMs = providerError?.retryAfterMs ?? null;
   }
 }
 
@@ -45,14 +49,14 @@ export class ProviderResponseError extends Error {
 }
 
 export class ProviderTransportError extends Error {
-  constructor(provider) {
-    super(SAFE_MESSAGES.transport);
+  constructor(provider, category = "transport") {
+    super(SAFE_MESSAGES[category] || SAFE_MESSAGES.transport);
     this.name = "ProviderTransportError";
     this.provider = provider;
     this.httpStatus = null;
     this.providerCode = null;
-    this.category = "transport";
-    this.safeMessage = SAFE_MESSAGES.transport;
+    this.category = category;
+    this.safeMessage = SAFE_MESSAGES[category] || SAFE_MESSAGES.transport;
   }
 }
 
@@ -69,9 +73,10 @@ export function logProviderFailure(provider, error) {
     ? error.httpStatus
     : "unavailable";
   const providerCode = getSafeCode(error?.providerCode);
+  const category = /^[a-z_]{1,40}$/.test(error?.category || "") ? error.category : "unavailable";
   const safeMessage = error?.safeMessage || "Provider request failed.";
 
   console.error(
-    `${provider} API failure (HTTP ${httpStatus}, code ${providerCode}): ${safeMessage}`
+    `${provider} API failure (category ${category}, HTTP ${httpStatus}, code ${providerCode}): ${safeMessage}`
   );
 }
