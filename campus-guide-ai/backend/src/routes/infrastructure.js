@@ -37,8 +37,7 @@ function roomSelect(where = '', order = 'b.source_block_name, r.floor NULLS LAST
                  b.source_block_name AS block, b.building_id AS "buildingId",
                  r.floor, r.academic_unit AS "academicUnit", r.room_type AS "roomType",
                  r.projector_lcd AS "projectorLcd", r.seating_capacity AS "seatingCapacity",
-                 r.remarks, r.sharing_status AS "sharingStatus", r.quality_flags AS "qualityFlags",
-                 r.source_sheet AS "sourceSheet", r.source_row AS "sourceRow", r.source_date AS "sourceDate"
+                 r.sharing_status AS "sharingStatus", r.quality_flags AS "qualityFlags"
           FROM rooms r JOIN campus_blocks b ON b.id = r.block_id
           ${where ? `WHERE ${where}` : ''}
           ORDER BY ${order}`;
@@ -135,7 +134,7 @@ router.get('/rooms', async (req, res) => {
   if (query.value) {
     const pattern = `%${escapedLike(query.value)}%`;
     const p = add(pattern);
-    conditions.push(`(r.original_room_number ILIKE ${p} ESCAPE '\\' OR b.source_block_name ILIKE ${p} ESCAPE '\\' OR CAST(r.floor AS text) ILIKE ${p} ESCAPE '\\' OR COALESCE(r.academic_unit, '') ILIKE ${p} ESCAPE '\\' OR COALESCE(r.room_type, '') ILIKE ${p} ESCAPE '\\' OR COALESCE(r.projector_lcd, '') ILIKE ${p} ESCAPE '\\' OR COALESCE(r.remarks, '') ILIKE ${p} ESCAPE '\\' OR COALESCE(r.sharing_status, '') ILIKE ${p} ESCAPE '\\' OR COALESCE(CAST(r.seating_capacity AS text), '') ILIKE ${p} ESCAPE '\\')`);
+    conditions.push(`(r.original_room_number ILIKE ${p} ESCAPE '\\' OR b.source_block_name ILIKE ${p} ESCAPE '\\' OR CAST(r.floor AS text) ILIKE ${p} ESCAPE '\\' OR COALESCE(r.academic_unit, '') ILIKE ${p} ESCAPE '\\' OR COALESCE(r.room_type, '') ILIKE ${p} ESCAPE '\\' OR COALESCE(r.projector_lcd, '') ILIKE ${p} ESCAPE '\\' OR COALESCE(r.sharing_status, '') ILIKE ${p} ESCAPE '\\' OR COALESCE(CAST(r.seating_capacity AS text), '') ILIKE ${p} ESCAPE '\\')`);
   }
   if (block.value) conditions.push(`b.source_block_name ILIKE ${add(`%${escapedLike(block.value)}%`)} ESCAPE '\\'`);
   if (floor.value !== undefined) conditions.push(`r.floor = ${add(floor.value)}`);

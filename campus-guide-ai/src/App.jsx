@@ -789,7 +789,6 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
                           ["Academic unit", selectedLocation.academicUnit],
                           ["Seating capacity", selectedLocation.seatingCapacity],
                           ["Projector / LCD", selectedLocation.projectorLcd],
-                          ["Remarks", selectedLocation.remarks],
                           ["Sharing status", selectedLocation.sharingStatus],
                         ].map(([label, value]) => (
                           <div key={label}>
@@ -803,15 +802,12 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
                       {selectedLocation.qualityFlags?.length > 0 && (
                         <p className="room-quality-note" role="note">
                           {selectedLocation.qualityFlags.includes("duplicate_block_floor_room")
-                            ? "This room number appears more than once on this block and floor. Check the source row before choosing."
+                            ? "This room number appears more than once on this block and floor. Please confirm with the university administration."
                             : selectedLocation.qualityFlags.includes("duplicate_room_number_in_block")
                               ? "This room number is listed more than once in this block. The floor shown distinguishes this record."
                               : "Some source fields are incomplete; missing values are left unknown."}
                         </p>
                       )}
-                      <div className="location-status">
-                        Infrastructure source Â· {selectedLocation.sourceDate ? new Date(selectedLocation.sourceDate).toLocaleDateString() : "date unavailable"} Â· row {selectedLocation.sourceRow}
-                      </div>
                       <p className="room-quality-note">Room coordinates are not provided; no map marker is shown.</p>
                     </>
                   ) : (
@@ -1846,7 +1842,7 @@ function App() {
                       {selectedLocation.qualityFlags?.length > 0 && (
                         <p className="room-quality-note" role="note">
                           {selectedLocation.qualityFlags.includes("duplicate_block_floor_room")
-                            ? "This room number appears more than once on this block and floor. Check the source row before choosing."
+                            ? "This room number appears more than once on this block and floor. Please confirm with the university administration."
                             : selectedLocation.qualityFlags.includes("duplicate_room_number_in_block")
                               ? "This room number is listed more than once in this block. The floor shown distinguishes this record."
                               : "Some source fields are incomplete; missing values are left unknown."}
@@ -1860,7 +1856,6 @@ function App() {
                           ["Room type", selectedLocation.roomType],
                           ["Seating capacity", selectedLocation.seatingCapacity],
                           ["Projector / LCD", selectedLocation.projectorLcd],
-                          ["Remarks", selectedLocation.remarks],
                           ["Sharing status", selectedLocation.sharingStatus],
                         ].filter(([, value]) => value !== null && value !== undefined && value !== "").map(([label, value]) => (
                           <div key={label}>
@@ -1869,10 +1864,6 @@ function App() {
                           </div>
                         ))}
                       </dl>
-                      <div className="location-status">
-                        <i></i>
-                        Infrastructure source · {selectedLocation.sourceDate ? new Date(selectedLocation.sourceDate).toLocaleDateString() : "date unavailable"} · row {selectedLocation.sourceRow}
-                      </div>
                     </>
                   )}
 

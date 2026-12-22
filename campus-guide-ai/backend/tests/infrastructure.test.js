@@ -22,6 +22,7 @@ let server;
 let baseUrl;
 let geminiRequests = 0;
 let databaseQueries = 0;
+let roomQuerySql = '';
 
 const room = (overrides = {}) => ({
   id: 'mangalayatan:amravati:f0:am-001',
@@ -34,12 +35,8 @@ const room = (overrides = {}) => ({
   roomType: 'Lab',
   projectorLcd: null,
   seatingCapacity: '30',
-  remarks: null,
   sharingStatus: 'Shared',
   qualityFlags: [],
-  sourceSheet: 'Final Sheet',
-  sourceRow: 3,
-  sourceDate: '2026-11-15',
   ...overrides,
 });
 
@@ -98,6 +95,10 @@ before(async () => {
     if (sql.includes('SELECT DISTINCT floor')) return { rows: [{ floor: '0' }, { floor: '1' }] };
     if (sql.includes('SELECT 1 FROM rooms WHERE academic_unit')) return { rows: [] };
     if (sql.includes('FROM rooms r JOIN campus_blocks b')) {
+      roomQuerySql = sql;
+      if (values.some((value) => String(value).includes('remarks-only-needle'))) {
+        return { rows: sql.includes('r.remarks') ? [room()] : [] };
+      }
       if (sql.includes('LOWER(COALESCE(r.floor')) return { rows: [room({ floor: '1' })] };
       if (values.some((value) => Array.isArray(value) && value.includes('mangalayatan-block:godawari'))) {
         return { rows: [room({ id: 'godawari-lab', roomNumber: 'GD-005', block: 'Godawari', roomType: 'Lab' })] };
@@ -172,6 +173,26 @@ test('block, floor and room APIs return matching data and preserve duplicate flo
   assert.equal(matches.status, 200);
   assert.deepEqual(matches.body.data.map((item) => item.floor), ['1', '2']);
   assert.equal(matches.body.data[1].roomType, '0');
+});
+
+test('public room APIs omit internal fields and search does not match remarks', async () => {
+  const list = await jsonRequest('/api/rooms?q=AM-001');
+  assert.equal(list.status, 200);
+  assert.doesNotMatch(roomQuerySql, /r\.remarks|source_sheet|source_row|source_date/i);
+  for (const key of ['remarks', 'sourceSheet', 'sourceRow', 'sourceDate']) {
+    assert.equal(Object.hasOwn(list.body.data[0], key), false);
+  }
+
+  const detail = await jsonRequest('/api/rooms/mangalayatan%3Aamravati%3Af0%3Aam-001');
+  assert.equal(detail.status, 200);
+  assert.doesNotMatch(roomQuerySql, /r\.remarks|source_sheet|source_row|source_date/i);
+  for (const key of ['remarks', 'sourceSheet', 'sourceRow', 'sourceDate']) {
+    assert.equal(Object.hasOwn(detail.body.data, key), false);
+  }
+
+  const remarksOnly = await jsonRequest('/api/rooms?q=remarks-only-needle');
+  assert.equal(remarksOnly.status, 200);
+  assert.deepEqual(remarksOnly.body.data, []);
 });
 
 test('exact room lookup is database-backed with or without buildingId; duplicate numbers return every match', async () => {
