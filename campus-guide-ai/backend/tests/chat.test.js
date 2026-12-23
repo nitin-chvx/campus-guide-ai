@@ -11,6 +11,7 @@ import { askGemini } from '../src/ai/gemini.js';
 const originalFetch = globalThis.fetch;
 const originalKey = process.env.GEMINI_API_KEY;
 const originalModel = process.env.GEMINI_MODEL;
+const originalFallbackModel = process.env.GEMINI_FALLBACK_MODEL;
 let server;
 let baseUrl;
 let capturedRequests = [];
@@ -102,6 +103,7 @@ before(async () => {
   delete process.env.ENABLE_DEVELOPMENT_ROOM_DIRECTORY;
   process.env.GEMINI_API_KEY = 'test-key-never-sent-to-google';
   process.env.GEMINI_MODEL = 'gemini-3.8-flash';
+  process.env.GEMINI_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
   pool.query = async (sql, values = []) => {
     if (sql.includes('SELECT DISTINCT type FROM buildings')) {
       return { rows: [{ type: 'Food' }, { type: 'Library' }] };
@@ -137,6 +139,8 @@ after(async () => {
   else process.env.GEMINI_API_KEY = originalKey;
   if (originalModel === undefined) delete process.env.GEMINI_MODEL;
   else process.env.GEMINI_MODEL = originalModel;
+  if (originalFallbackModel === undefined) delete process.env.GEMINI_FALLBACK_MODEL;
+  else process.env.GEMINI_FALLBACK_MODEL = originalFallbackModel;
   if (server) await new Promise((resolve) => server.close(resolve));
   await pool.end();
 });
@@ -240,7 +244,7 @@ test('Gemini success uses configured model; permanent errors do not retry; API t
     askGemini({ systemPrompt: 'Test prompt.', input: 'hello' }),
     (error) => error.category === 'timeout'
   );
-  assert.equal(capturedRequests.length, 1);
+  assert.equal(capturedRequests.length, 2);
   throwFromFetch = null;
 
   const previousKey = process.env.GEMINI_API_KEY;
@@ -250,6 +254,75 @@ test('Gemini success uses configured model; permanent errors do not retry; API t
     (error) => error.category === 'configuration'
   );
   process.env.GEMINI_API_KEY = previousKey;
+});
+
+test('Gemini fallback succeeds after both primary attempts fail and receives the same input', async () => {
+  process.env.GEMINI_MODEL = 'gemini-primary-test';
+  process.env.GEMINI_FALLBACK_MODEL = 'gemini-fallback-test';
+  capturedRequests = [];
+  queuedResponses = [modelUnavailable(503), modelUnavailable(503), modelResponse('Fallback answer.')];
+  const systemPrompt = 'Same system prompt';
+  const input = [{ role: 'user', parts: [{ text: 'same input' }] }];
+
+  const answer = await askGemini({ systemPrompt, input });
+  assert.equal(answer, 'Fallback answer.');
+  assert.equal(capturedRequests.length, 3);
+  assert.match(capturedRequests[0].url, /models\/gemini-primary-test:/);
+  assert.match(capturedRequests[1].url, /models\/gemini-primary-test:/);
+  assert.match(capturedRequests[2].url, /models\/gemini-fallback-test:/);
+  for (const request of capturedRequests) {
+    assert.deepEqual(request.body.contents, input);
+    assert.deepEqual(request.body.systemInstruction, { role: 'user', parts: [{ text: systemPrompt }] });
+  }
+});
+
+test('Gemini throws the fallback error when both models fail', async () => {
+  process.env.GEMINI_MODEL = 'gemini-primary-test';
+  process.env.GEMINI_FALLBACK_MODEL = 'gemini-fallback-test';
+  capturedRequests = [];
+  queuedResponses = [modelUnavailable(503), modelUnavailable(503), modelUnavailable(504)];
+
+  await assert.rejects(
+    askGemini({ systemPrompt: 'Test prompt.', input: 'hello' }),
+    (error) => error.category === 'gateway_timeout' && error.httpStatus === 504
+  );
+  assert.equal(capturedRequests.length, 3);
+  assert.match(capturedRequests[2].url, /models\/gemini-fallback-test:/);
+});
+
+test('Gemini throws the fallback error when the primary times out and fallback returns 503', async () => {
+  process.env.GEMINI_MODEL = 'gemini-primary-test';
+  process.env.GEMINI_FALLBACK_MODEL = 'gemini-fallback-test';
+  capturedRequests = [];
+  let calls = 0;
+  globalThis.fetch = async (url, options) => {
+    const body = JSON.parse(options.body);
+    capturedRequests.push({ url: String(url), body });
+    calls += 1;
+    if (calls === 1) throw Object.assign(new Error('mock timeout'), { name: 'TimeoutError' });
+    return modelUnavailable(503);
+  };
+
+  await assert.rejects(
+    askGemini({ systemPrompt: 'Test prompt.', input: 'hello' }),
+    (error) => error.category === 'unavailable' && error.httpStatus === 503
+  );
+  assert.equal(capturedRequests.length, 2);
+  assert.match(capturedRequests[1].url, /models\/gemini-fallback-test:/);
+  mockFetch();
+});
+
+test('Gemini does not retry the primary as fallback when both model names are equal', async () => {
+  process.env.GEMINI_MODEL = 'gemini-same-test';
+  process.env.GEMINI_FALLBACK_MODEL = 'gemini-same-test';
+  capturedRequests = [];
+  queuedResponses = [modelUnavailable(503), modelUnavailable(503)];
+
+  await assert.rejects(
+    askGemini({ systemPrompt: 'Test prompt.', input: 'hello' }),
+    (error) => error.category === 'unavailable'
+  );
+  assert.equal(capturedRequests.length, 2);
 });
 
 test('temporary provider errors retry once and succeed on the second attempt', async () => {
