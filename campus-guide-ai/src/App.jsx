@@ -18,6 +18,7 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
   const [roomSearchSnapshot, setRoomSearchSnapshot] = useState({ query: "", status: "idle", results: [], error: "" });
   const [listSelectedLocation, setListSelectedLocation] = useState(null);
   const [classroomPanel, setClassroomPanel] = useState({ locationId: null, open: false, status: "idle", rooms: [], error: "" });
+  const [roomDirectory, setRoomDirectory] = useState({ status: "loading", rooms: [] });
   const [actionNotice, setActionNotice] = useState("");
   const [photoGalleryOpen, setPhotoGalleryOpen] = useState(false);
   const [photoGalleryIndex, setPhotoGalleryIndex] = useState(0);
@@ -43,6 +44,28 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
   const locationSheetRef = useRef(null);
   const sheetDragRef = useRef(null);
   const suppressSheetClickRef = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const rooms = [];
+        let total = Infinity;
+        for (let offset = 0; offset < total; offset += 50) {
+          const response = await fetch(`${API_BASE_URL}/api/rooms?limit=50&offset=${offset}`, { cache: "no-store" });
+          const result = await response.json();
+          if (!response.ok || result?.success !== true || !Array.isArray(result.data)) throw new Error("Room directory unavailable");
+          rooms.push(...result.data);
+          total = result.total ?? result.count ?? rooms.length;
+          if (!result.data.length) break;
+        }
+        if (!cancelled) setRoomDirectory({ status: "ready", rooms });
+      } catch {
+        if (!cancelled) setRoomDirectory({ status: "error", rooms: [] });
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     const query = search.trim();
@@ -120,6 +143,17 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
     ? []
     : locationPhotos[selectedLocation?.id] || [];
 
+  const matchingClassrooms = (() => {
+    if (!selectedLocation || roomDirectory.status !== "ready") return [];
+    const targetBuildingId = selectedLocation.kind === "room" ? selectedLocation.buildingId : selectedLocation.id;
+    const targetBlockName = selectedLocation.kind === "room" ? selectedLocation.block : selectedLocation.name;
+    const normalizeBlockName = (value) => String(value || "").trim().toLowerCase().replace(/\s+block$/, "").trim();
+    return roomDirectory.rooms.filter((room) =>
+      (targetBuildingId && String(room.buildingId) === String(targetBuildingId)) ||
+      (targetBlockName && normalizeBlockName(room.block) === normalizeBlockName(targetBlockName))
+    );
+  })();
+
   useEffect(() => {
     classroomRequestRef.current += 1;
     setClassroomPanel({ locationId: selectedLocation?.id || null, open: false, status: "idle", rooms: [], error: "" });
@@ -152,40 +186,7 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
       return;
     }
 
-    const requestId = ++classroomRequestRef.current;
-    setClassroomPanel({ locationId: selectedLocation.id, open: true, status: "loading", rooms: [], error: "" });
-    try {
-      const rooms = [];
-      let total = Infinity;
-      for (let offset = 0; offset < total; offset += 50) {
-        const response = await fetch(`${API_BASE_URL}/api/rooms?limit=50&offset=${offset}`, { cache: "no-store" });
-        const result = await response.json();
-        if (!response.ok || result?.success !== true || !Array.isArray(result.data)) {
-          throw new Error(result?.message || "The room directory is unavailable right now.");
-        }
-        rooms.push(...result.data);
-        total = result.total ?? result.count ?? rooms.length;
-        if (!result.data.length) break;
-      }
-      const targetBuildingId = selectedLocation.kind === "room"
-        ? selectedLocation.buildingId
-        : selectedLocation.id;
-      const targetBlockName = selectedLocation.kind === "room"
-        ? selectedLocation.block
-        : selectedLocation.name;
-      const normalizeBlockName = (value) => String(value || "").trim().toLowerCase().replace(/\s+block$/, "").trim();
-      const matchingRooms = rooms.filter((room) =>
-        (targetBuildingId && String(room.buildingId) === String(targetBuildingId)) ||
-        (targetBlockName && normalizeBlockName(room.block) === normalizeBlockName(targetBlockName))
-      );
-      if (classroomRequestRef.current === requestId) {
-        setClassroomPanel({ locationId: selectedLocation.id, open: true, status: matchingRooms.length ? "ready" : "empty", rooms: matchingRooms, error: "" });
-      }
-    } catch (error) {
-      if (classroomRequestRef.current === requestId) {
-        setClassroomPanel({ locationId: selectedLocation.id, open: true, status: "error", rooms: [], error: error instanceof Error ? error.message : "The room directory is unavailable right now." });
-      }
-    }
+    setClassroomPanel({ locationId: selectedLocation.id, open: true, status: matchingClassrooms.length ? "ready" : "empty", rooms: matchingClassrooms, error: "" });
   };
 
   const hasSavedCoordinates = Boolean(
@@ -834,9 +835,9 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
                   )}
 
                   <div className="map-selected-actions" aria-label="Location actions">
-                    <button type="button" onClick={loadClassrooms}>Find Classrooms</button>
-                    <button type="button" onClick={openDirections}>Get Directions</button>
-                    <button type="button" onClick={openPhotos}>View Photos</button>
+                    {roomDirectory.status === "ready" && matchingClassrooms.length > 0 && <button type="button" onClick={loadClassrooms}>Find Classrooms</button>}
+                    {hasSavedCoordinates && <button type="button" onClick={openDirections}>Get Directions</button>}
+                    {selectedLocationPhotos.length > 0 && <button type="button" onClick={openPhotos}>View Photos</button>}
                     <button type="button" onClick={() => onAskAboutLocation?.(selectedLocation)}>Ask About It (AI)</button>
                   </div>
 
@@ -899,7 +900,7 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
 
         <aside
           ref={locationSheetRef}
-          className={`locations-card location-sheet sheet-${sheetPosition} ${isSheetDragging ? "is-sheet-dragging" : ""}`}
+          className={`locations-card location-sheet sheet-${sheetPosition} ${isSheetDragging ? "is-sheet-dragging" : ""} ${selectedLocation ? "has-selected-location" : ""}`}
         >
 
           <button

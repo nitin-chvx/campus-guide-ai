@@ -110,6 +110,7 @@ input:focus-visible {
   display: flex;
   align-items: center;
   gap: 11px;
+  background: transparent;
 }
 
 .brand-icon {
