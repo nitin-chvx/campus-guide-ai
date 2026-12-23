@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import "./App.css";
+import "./theme-mobile.css";
 import AIAssistant from "./components/AIAssistant";
 import LandingPage from "./components/LandingPage";
 import { locationPhotos } from "./data/locationPhotos";
@@ -2089,20 +2090,10 @@ function App() {
           }`}
           onClick={goHome}
           type="button"
+          aria-label="Home"
         >
           <span>⌂</span>
           <small>Home</small>
-        </button>
-
-        <button
-          className={`mobile-nav-item ${
-            activePage === "map" ? "active" : ""
-          }`}
-          onClick={goMap}
-          type="button"
-        >
-          <span>⌖</span>
-          <small>Map</small>
         </button>
 
         <button
@@ -2111,9 +2102,22 @@ function App() {
           }`}
           onClick={goAI}
           type="button"
+          aria-label="AI"
         >
           <span>✦</span>
           <small>AI</small>
+        </button>
+
+        <button
+          className={`mobile-nav-item ${
+            activePage === "map" ? "active" : ""
+          }`}
+          onClick={goMap}
+          type="button"
+          aria-label="Map"
+        >
+          <span>⌖</span>
+          <small>Map</small>
         </button>
 
       </nav>
