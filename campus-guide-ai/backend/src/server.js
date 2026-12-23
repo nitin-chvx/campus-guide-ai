@@ -7,6 +7,7 @@ import buildingsRouter from './routes/buildings.js';
 import chatRouter from './routes/chat.js';
 import notificationsRouter from './routes/notifications.js';
 import infrastructureRouter from './routes/infrastructure.js';
+import { getTrustProxyHops, proxyDiagnostic } from './middleware/proxyConfig.js';
 
 dotenv.config();
 
@@ -30,7 +31,7 @@ if (!isProduction) {
 }
 
 // Render forwards the original client address in X-Forwarded-For.
-app.set('trust proxy', 1);
+app.set('trust proxy', getTrustProxyHops());
 
 app.use(
   cors({
@@ -69,7 +70,7 @@ app.get('/api/health', async (_req, res) => {
 });
 
 app.use('/api/buildings', buildingsRouter);
-app.use('/api/chat', chatRouter);
+app.use('/api/chat', proxyDiagnostic, chatRouter);
 app.use('/api/notifications', notificationsRouter);
 app.use('/api', infrastructureRouter);
 
