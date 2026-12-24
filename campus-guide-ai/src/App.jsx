@@ -1315,26 +1315,10 @@ function App() {
       : "loading";
 
   const quickPlaces = [
-    {
-      name: "Library",
-      type: "Library",
-      icon: "L",
-    },
-    {
-      name: "Canteen",
-      type: "Food",
-      icon: "F",
-    },
-    {
-      name: "Labs",
-      type: "Lab",
-      icon: "⌘",
-    },
-    {
-      name: "Washrooms",
-      type: "Facility",
-      icon: "W",
-    },
+    { name: "Library", type: "Library", icon: "L" },
+    { name: "Canteen", type: "Food", icon: "F" },
+    { name: "Labs", type: "Lab", icon: "⌘" },
+    { name: "Washrooms", type: "Facility", icon: "W" },
   ];
 
   const getLocationIcon = (type) => {
@@ -1346,9 +1330,9 @@ function App() {
     return "•";
   };
 
-  const handleQuickPlace = (place) => {
+  const handleQuickPlace = (place, useSearchTerm = false) => {
     setSelectedLocation(null);
-    setSearch(place.name);
+    setSearch(useSearchTerm && place.searchTerm ? place.searchTerm : place.name);
   };
 
   const handleResultClick = (location) => {
@@ -1481,12 +1465,22 @@ function App() {
           aria-label="Go to Campus Guide AI home"
         >
 
-          <div className="brand-icon">
-            C
+          <div className="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48" role="img">
+              <defs>
+                <linearGradient id="campus-cap-gradient" x1="5" y1="38" x2="42" y2="8" gradientUnits="userSpaceOnUse">
+                  <stop stopColor="#4e8dff" />
+                  <stop offset="1" stopColor="#b17bff" />
+                </linearGradient>
+              </defs>
+              <path d="m4 18 20-10 20 10-20 10L4 18Z" fill="none" stroke="url(#campus-cap-gradient)" strokeWidth="2.8" strokeLinejoin="round" />
+              <path d="M12 22v11c7 6 17 6 24 0V22M43 19v13" fill="none" stroke="url(#campus-cap-gradient)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </div>
 
-          <div className="brand-name">
-            Campus Guide <span>AI</span>
+          <div className="brand-lockup">
+            <div className="brand-name">Campus Guide <span>AI</span></div>
+            <span className="brand-tagline">YOUR CAMPUS GUIDE</span>
           </div>
 
         </button>
@@ -1567,10 +1561,8 @@ function App() {
           {/* ================= CAMPUS LABEL ================= */}
 
           <div className="campus-label">
-
-            <span>
-              MANGALAYATAN UNIVERSITY
-            </span>
+            <span className="campus-name-desktop">MANGALAYATAN UNIVERSITY</span>
+            <span className="campus-name-mobile" aria-hidden="true" style={{ display: "none" }}>Mangalayatan University</span>
 
             <div className="verified-badge">
               <i></i>
@@ -1598,16 +1590,19 @@ function App() {
 
           <section className="hero">
 
-            <h1>
+            <h1 className="home-desktop-title">
               Find where you
               <br />
               <span>need to go.</span>
             </h1>
 
-            <p>
+            <p className="home-desktop-copy">
               Find classrooms, buildings and campus facilities
               without wasting time.
             </p>
+
+            <h1 className="home-mobile-title" style={{ display: "none" }}>Your <span>Campus Guide</span></h1>
+            <p className="home-mobile-copy" style={{ display: "none" }}>Ask · Explore · Navigate</p>
 
           </section>
 
@@ -1616,7 +1611,7 @@ function App() {
 
           <section className="search-section">
 
-            <div className="search-box">
+            <div className={`search-box${search ? " has-value" : ""}`}>
 
               <span className="search-symbol">
                 ⌕
@@ -1631,6 +1626,8 @@ function App() {
                 }}
                 placeholder="Search a building, classroom, lab..."
               />
+
+              {!search && <span className="mobile-search-placeholder" aria-hidden="true" style={{ display: "none" }}>Search campus...</span>}
 
               {search && (
                 <button
@@ -1932,23 +1929,55 @@ function App() {
 
             <>
 
+              <section className="home-action-grid" aria-label="Quick actions" style={{ display: "none" }}>
+                <button className="home-action-card" type="button" onClick={goAI}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1" /><path d="m12 8 1.25 2.75L16 12l-2.75 1.25L12 16l-1.25-2.75L8 12l2.75-1.25L12 8Z" /></svg>
+                  <span>Ask AI</span>
+                </button>
+                <button className="home-action-card" type="button" onClick={goMap}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z" /><path d="M9 3v15m6-12v15" /></svg>
+                  <span>Campus Map</span>
+                </button>
+                <button className="home-action-card" type="button" onClick={() => handleQuickPlace({ name: "Library", searchTerm: "Library" }, true)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" /><path d="M4 6h12m-9 4h9m-9 4h9" /></svg>
+                  <span>Library</span>
+                </button>
+              </section>
+
               {/* QUICK DESTINATIONS */}
 
               <section className="quick-section">
 
-                <div className="section-label">
-                  FIND IT FAST
-                </div>
+                <div className="section-label home-desktop-quick-heading">FIND IT FAST</div>
+                <h2 className="home-explore-heading" style={{ display: "none" }}>Explore</h2>
 
-                <div className="quick-grid">
+                <div className="quick-grid quick-grid-desktop">
 
                   {quickPlaces.map((place) => (
+                    <button className="quick-card" key={place.name} onClick={() => handleQuickPlace(place)} type="button">
+                      <div className="quick-left"><span className="quick-icon">{place.icon}</span><strong>{place.name}</strong></div>
+                      <span className="quick-arrow">→</span>
+                    </button>
+                  ))}
+
+                </div>
+
+                <div className="quick-grid quick-grid-mobile" style={{ display: "none" }}>
+
+                  {[
+                    ...quickPlaces.filter((place) => place.name !== "Washrooms").map((place) => ({
+                      ...place,
+                      searchTerm: place.name === "Labs" ? "Lab" : place.name,
+                    })),
+                    { name: "Hostels", searchTerm: "Hostel" },
+                    { name: "Sports", searchTerm: "Sports" },
+                  ].map((place) => (
 
                     <button
                       className="quick-card"
                       key={place.name}
                       onClick={() =>
-                        handleQuickPlace(place)
+                        handleQuickPlace(place, true)
                       }
                       type="button"
                     >
@@ -1956,7 +1985,13 @@ function App() {
                       <div className="quick-left">
 
                         <span className="quick-icon">
-                          {place.icon}
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            {place.name === "Library" ? <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" /><path d="M4 6h12m-9 4h9m-9 4h9" /></> :
+                              place.name === "Canteen" ? <><path d="M4 3v7m3-7v7m-6-3h6m-3 3v11m12-18v18m0-18c3 2 4 6 0 9" /></> :
+                                place.name === "Labs" ? <><path d="M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3" /><path d="M8 16h8" /></> :
+                                  place.name === "Hostels" ? <><path d="M3 21V7l9-4 9 4v14" /><path d="M8 21v-7h8v7M7 9h.01M12 9h.01M17 9h.01" /></> :
+                                    <><path d="M12 3 4 7v5c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7l-8-4Z" /><path d="M7 13h10m-5-5v10" /></>}
+                          </svg>
                         </span>
 
                         <strong>
