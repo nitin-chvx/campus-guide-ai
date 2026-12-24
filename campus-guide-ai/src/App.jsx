@@ -1465,7 +1465,8 @@ function App() {
           aria-label="Go to Campus Guide AI home"
         >
 
-          <div className="brand-icon" aria-hidden="true">
+          <div className="brand-icon brand-icon-desktop" aria-hidden="true">C</div>
+          <div className="brand-icon brand-icon-mobile" aria-hidden="true" style={{ display: "none" }}>
             <svg viewBox="0 0 48 48" role="img">
               <defs>
                 <linearGradient id="campus-cap-gradient" x1="5" y1="38" x2="42" y2="8" gradientUnits="userSpaceOnUse">
@@ -1480,7 +1481,7 @@ function App() {
 
           <div className="brand-lockup">
             <div className="brand-name">Campus Guide <span>AI</span></div>
-            <span className="brand-tagline">YOUR CAMPUS GUIDE</span>
+            <span className="brand-tagline" style={{ display: "none" }}>YOUR CAMPUS GUIDE</span>
           </div>
 
         </button>
@@ -1614,7 +1615,8 @@ function App() {
             <div className={`search-box${search ? " has-value" : ""}`}>
 
               <span className="search-symbol">
-                ⌕
+                <svg viewBox="0 0 24 24" aria-hidden="true" style={{ display: "none" }}><circle cx="10.8" cy="10.8" r="6.4" /><path d="m16 16 4.5 4.5M8.3 10.8h5M10.8 8.3v5" /></svg>
+                <span className="search-symbol-fallback">⌕</span>
               </span>
 
               <input
@@ -2127,7 +2129,7 @@ function App() {
           type="button"
           aria-label="Home"
         >
-          <span>⌂</span>
+          <span><svg viewBox="0 0 24 24" aria-hidden="true" style={{ display: "none" }}><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1V10Z" /></svg><span className="nav-symbol-fallback">⌂</span></span>
           <small>Home</small>
         </button>
 
@@ -2139,7 +2141,7 @@ function App() {
           type="button"
           aria-label="AI"
         >
-          <span>✦</span>
+          <span><svg viewBox="0 0 24 24" aria-hidden="true" style={{ display: "none" }}><path d="m12 2 2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2L12 2Z" /></svg><span className="nav-symbol-fallback">✦</span></span>
           <small>AI</small>
         </button>
 
@@ -2151,7 +2153,7 @@ function App() {
           type="button"
           aria-label="Map"
         >
-          <span>⌖</span>
+          <span><svg viewBox="0 0 24 24" aria-hidden="true" style={{ display: "none" }}><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z" /><path d="M9 3v15m6-12v15" /></svg><span className="nav-symbol-fallback">⌖</span></span>
           <small>Map</small>
         </button>
 
