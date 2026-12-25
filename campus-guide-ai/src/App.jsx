@@ -1457,7 +1457,7 @@ function App() {
           HEADER
           ===================================================== */}
 
-      <header className="topbar">
+      <header className={`topbar ${activePage === "home" ? "topbar-home" : "topbar-page"}`}>
 
         <button
           className="brand"

@@ -359,14 +359,12 @@ function AIAssistant({
                               <dt>Zone</dt>
                               <dd>{building.zone || "Unavailable in verified records."}</dd>
                             </div>
-                            <div>
-                              <dt>Coordinates</dt>
-                              <dd>
-                                {hasCoordinates
-                                  ? `${building.latitude}, ${building.longitude}`
-                                  : "Coordinates unavailable"}
-                              </dd>
-                            </div>
+                            {hasCoordinates && (
+                              <div>
+                                <dt>Coordinates</dt>
+                                <dd>{`${building.latitude}, ${building.longitude}`}</dd>
+                              </div>
+                            )}
                           </dl>
 
                           {building.is_verified === true && building.id && (
@@ -496,6 +494,8 @@ function AIAssistant({
           SUGGESTIONS
           ===================================================== */}
 
+      {messages.length === 1 && (
+      <>
       <section className="ai-suggestions">
 
         <div className="suggestion-heading">
@@ -547,6 +547,8 @@ function AIAssistant({
         </p>
 
       </div>
+      </>
+      )}
 
     </main>
   );
@@ -558,10 +560,19 @@ function MessageText({ text }) {
     <div className="message-text" aria-live="polite">
       {lines.map((line, index) => {
         const bullet = line.match(/^\s*[-*•]\s+(.+)$/);
-        return <p key={`${index}-${line.slice(0, 20)}`}>{bullet ? `• ${bullet[1]}` : line || "\u00a0"}</p>;
+        const content = bullet ? `• ${bullet[1]}` : line || "\u00a0";
+        const parts = content.split(/(\*\*[^*]+\*\*)/g);
+        return (
+          <p key={`${index}-${line.slice(0, 20)}`}>
+            {parts.map((part, partIndex) => part.startsWith("**") && part.endsWith("**")
+              ? <strong key={partIndex}>{part.slice(2, -2)}</strong>
+              : part)}
+          </p>
+        );
       })}
     </div>
   );
 }
+
 
 export default AIAssistant;
