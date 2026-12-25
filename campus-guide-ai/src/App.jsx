@@ -1821,7 +1821,12 @@ function App() {
                           </span>
                         </dd>
                       </div>
-                      <div>
+                      <div className={`location-coordinates${selectedLocation.is_verified === true &&
+                        Number.isFinite(selectedLocation.latitude) &&
+                        selectedLocation.latitude >= -90 && selectedLocation.latitude <= 90 &&
+                        Number.isFinite(selectedLocation.longitude) &&
+                        selectedLocation.longitude >= -180 && selectedLocation.longitude <= 180
+                        ? "" : " is-unavailable"}`}>
                         <dt>Coordinates / map position</dt>
                         <dd>
                           {selectedLocation.is_verified === true &&
