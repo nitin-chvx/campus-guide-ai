@@ -5491,6 +5491,14 @@
   box-shadow: 0 4px 12px rgba(37, 99, 235, 0.06);
 }
 
+.room-result-more {
+  margin: 0;
+  padding: 2px 4px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .building-result-heading {
   display: flex;
   align-items: flex-start;

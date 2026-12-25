@@ -65,6 +65,14 @@ function systemPrompt(campusRecords = null, locationContext = null) {
 }
 
 const ROOM_CODE_PATTERN = /\b[A-Z]{1,5}-\d{2,4}(?:[A-Z])?(?:\s*\([A-Z0-9, ]+\))?/i;
+const PUBLIC_ROOM_FIELDS = [
+  'id', 'roomNumber', 'blockId', 'block', 'buildingId', 'floor', 'academicUnit', 'roomType',
+  'projectorLcd', 'seatingCapacity', 'sharingStatus', 'qualityFlags',
+];
+
+function toPublicRoom(room) {
+  return Object.fromEntries(PUBLIC_ROOM_FIELDS.map((field) => [field, room[field] ?? null]));
+}
 
 function hasRoomDirectoryIntent(question) {
   return ROOM_CODE_PATTERN.test(question) ||
@@ -94,7 +102,7 @@ function roomReplyFields(room) {
     ['Room number', room.roomNumber], ['Block', room.block], ['Floor', room.floor],
     ['Academic unit', room.academicUnit], ['Room type', room.roomType],
     ['Seating capacity', room.seatingCapacity], ['Projector/LCD', room.projectorLcd],
-    ['Remarks', room.remarks], ['Sharing status', room.sharingStatus],
+    ['Sharing status', room.sharingStatus],
   ];
   return fields.filter(([, value]) => value !== null && value !== undefined && value !== '')
     .map(([label, value]) => `${label}: ${value}.`);
@@ -110,9 +118,9 @@ function formatRoomFallback(rooms) {
 function formatExactRoomAnswer(room) {
   const details = roomReplyFields(room).join(' ');
   const qualityNote = room.qualityFlags?.includes('room_type_zero')
-    ? 'The source records the room type as 0, so its category is unspecified.'
+    ? 'The campus directory records the room type as 0, so its category is unspecified.'
     : '';
-  return [details, qualityNote, 'Fields not listed are unavailable in the source record.']
+  return [details, qualityNote, 'Fields not listed are unavailable in the campus directory.']
     .filter(Boolean)
     .join(' ');
 }
@@ -122,11 +130,10 @@ function formatAmbiguousRoomAnswer(rooms) {
     ['floor', 'floor'],
     ['academicUnit', 'academic unit'],
     ['roomType', 'room type'],
-    ['remarks', 'remarks'],
   ].filter(([key]) => new Set(rooms.map((room) => room[key]).filter((value) => value != null)).size > 1);
   const selectorText = selectors.length
     ? `Please choose by ${selectors.map(([, label]) => label).join(', ')}.`
-    : 'The available source fields do not distinguish these records; please check with the university administration.';
+    : 'The listed room details do not distinguish these records; please check with the university administration.';
   const records = rooms.map((room, index) =>
     `Record ${index + 1}: ${roomReplyFields(room).join(' ') || 'No room details are listed.'}`
   ).join(' ');
@@ -193,11 +200,11 @@ async function queryInfrastructureRooms({ roomNumber = null, blocks = [], asksFo
   if (floor) conditions.push(`LOWER(COALESCE(r.floor, '')) = LOWER(${bind(floor)})`);
   if (!conditions.length) return [];
   const { rows } = await pool.query(
-    `SELECT r.id, r.original_room_number AS "roomNumber", b.source_block_name AS block,
+    `SELECT r.id, r.original_room_number AS "roomNumber", b.id AS "blockId",
+            b.source_block_name AS block, b.building_id AS "buildingId",
             r.floor, r.academic_unit AS "academicUnit", r.room_type AS "roomType",
             r.projector_lcd AS "projectorLcd", r.seating_capacity AS "seatingCapacity",
-            r.remarks, r.sharing_status AS "sharingStatus", r.quality_flags AS "qualityFlags",
-            r.source_sheet AS "sourceSheet", r.source_row AS "sourceRow", r.source_date AS "sourceDate"
+            r.sharing_status AS "sharingStatus", r.quality_flags AS "qualityFlags"
      FROM rooms r JOIN campus_blocks b ON b.id = r.block_id
      WHERE ${conditions.join(' AND ')}
      ORDER BY b.source_block_name, r.floor NULLS LAST, r.original_room_number
@@ -863,25 +870,25 @@ router.post('/', limitChatRequests, async (req, res) => {
     }
   }
 
-  // Room, block, and floor records stay local/development-only until student authentication exists.
+  // Room lookup is available anywhere the public room directory is available.
+  // Browsing the block and floor directories remains development-only.
   const roomDirectoryIntent = hasRoomDirectoryIntent(question);
   const blockDirectoryIntent = !roomDirectoryIntent && hasBlockDirectoryIntent(question);
   const floorDirectoryIntent = !roomDirectoryIntent && !blockDirectoryIntent && hasFloorDirectoryIntent(question);
+  const developmentDirectoryEnabled = process.env.NODE_ENV !== 'production' &&
+    process.env.ENABLE_DEVELOPMENT_ROOM_DIRECTORY === 'true';
+  if ((blockDirectoryIntent || floorDirectoryIntent) && !developmentDirectoryEnabled) {
+    return res.json({
+      success: true,
+      provider: 'database',
+      verified: false,
+      answer: 'The campus directory is unavailable in this environment. It is restricted to local development until student authentication is implemented.',
+      buildings: [],
+      locations: [],
+      rooms: [],
+    });
+  }
   if (roomDirectoryIntent || blockDirectoryIntent || floorDirectoryIntent) {
-    const roomDirectoryEnabled = process.env.NODE_ENV !== 'production' &&
-      process.env.ENABLE_DEVELOPMENT_ROOM_DIRECTORY === 'true';
-    if (!roomDirectoryEnabled) {
-      return res.json({
-        success: true,
-        provider: 'database',
-        verified: false,
-        answer: 'The campus directory is unavailable in this environment. It is restricted to local development until student authentication is implemented.',
-        buildings: [],
-        locations: [],
-        rooms: [],
-      });
-    }
-
     try {
       if (blockDirectoryIntent) {
         const blocks = await queryInfrastructureBlocks(question);
@@ -915,11 +922,12 @@ router.post('/', limitChatRequests, async (req, res) => {
       if (!rooms.length) {
         return res.json({ success: true, provider: 'database', verified: false, answer: MISSING_INFO, buildings: [], locations: [], rooms: [] });
       }
+      const publicRooms = rooms.map(toPublicRoom);
 
       if (ROOM_CODE_PATTERN.test(question)) {
-        const answer = rooms.length > 1
-          ? formatAmbiguousRoomAnswer(rooms)
-          : formatExactRoomAnswer(rooms[0]);
+        const answer = publicRooms.length > 1
+          ? formatAmbiguousRoomAnswer(publicRooms)
+          : formatExactRoomAnswer(publicRooms[0]);
         return res.json({
           success: true,
           provider: 'database',
@@ -927,7 +935,7 @@ router.post('/', limitChatRequests, async (req, res) => {
           answer,
           buildings: [],
           locations: [],
-          rooms,
+          rooms: publicRooms,
         });
       }
 
@@ -935,10 +943,10 @@ router.post('/', limitChatRequests, async (req, res) => {
         success: true,
         provider: 'database',
         verified: true,
-        answer: formatRoomFallback(rooms),
+        answer: formatRoomFallback(publicRooms),
         buildings: [],
         locations: [],
-        rooms,
+        rooms: publicRooms,
       });
     } catch (error) {
       console.error('POST /api/chat infrastructure lookup failed:', error?.code || 'database error');

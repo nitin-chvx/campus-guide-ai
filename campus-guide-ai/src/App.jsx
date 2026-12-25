@@ -1611,6 +1611,7 @@ function App() {
           apiBaseUrl={API_BASE_URL}
           onViewOnMap={handleViewBuildingOnMap}
           canViewOnMap={canSelectBuildingOnMap}
+          campusLocations={campusLocations}
           selectedBuildingId={assistantBuildingId}
           selectedBuildingName={campusLocations.find((location) =>
             location.id === assistantBuildingId && location.is_verified === true

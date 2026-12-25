@@ -23,6 +23,7 @@ let baseUrl;
 let geminiRequests = 0;
 let databaseQueries = 0;
 let roomQuerySql = '';
+let includeInternalRoomFields = false;
 
 const room = (overrides = {}) => ({
   id: 'mangalayatan:amravati:f0:am-001',
@@ -49,12 +50,16 @@ const sameFloorDuplicates = [
   room({ id: 'saraswati-2', roomNumber: 'SS-001', block: 'Saraswati', floor: '0', academicUnit: 'IER', roomType: 'Faculty Cabin', remarks: 'shared with DOA, DBTLS', qualityFlags: ['capacity_missing', 'duplicate_room_number_in_block', 'duplicate_block_floor_room'] }),
 ];
 
-function jsonRequest(url, body) {
+function jsonRequest(url, body, forwardedFor = null) {
   return new Promise((resolve, reject) => {
     const data = body === undefined ? null : JSON.stringify(body);
     const request = http.request(`${baseUrl}${url}`, {
       method: data ? 'POST' : 'GET',
-      headers: data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {},
+      headers: data ? {
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(data),
+        ...(forwardedFor ? { 'X-Forwarded-For': forwardedFor } : {}),
+      } : {},
     }, (response) => {
       let text = '';
       response.setEncoding('utf8');
@@ -109,7 +114,11 @@ before(async () => {
       if (values.some((value) => String(value).includes('SB-108'))) return { rows: duplicates };
       if (values.some((value) => String(value).includes('SS-001'))) return { rows: sameFloorDuplicates };
       if (values.some((value) => String(value).includes('AM-999'))) return { rows: [] };
-      if (values.some((value) => String(value).includes('AM-001'))) return { rows: [room()] };
+      if (values.some((value) => String(value) === 'AM-001')) {
+        return { rows: [includeInternalRoomFields
+          ? room({ remarks: 'PRODUCTION-ONLY-ROOM-REMARK', sourceSheet: 'Private sheet', sourceRow: 42, sourceDate: '2026-01-01' })
+          : room()] };
+      }
       if (sql.includes("r.room_type ILIKE '%lab%'")) return { rows: [room()] };
       return { rows: [room()] };
     }
@@ -129,6 +138,7 @@ before(async () => {
     }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   };
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
   app.use('/api/chat', chatRouter);
   app.use('/api', infrastructureRouter);
@@ -223,6 +233,8 @@ test('exact room lookup is database-backed with or without buildingId; duplicate
   assert.equal(sameFloor.body.rooms.length, 2);
   assert.match(sameFloor.body.answer, /room type/);
   assert.match(sameFloor.body.answer, /Faculty Cabin/);
+  assert.doesNotMatch(sameFloor.body.answer, /shared with DOA|remarks|source sheet|source row|source date/i);
+  assert.equal(Object.hasOwn(sameFloor.body.rooms[1], 'remarks'), false);
   assert.equal(geminiRequests, 0);
 });
 
@@ -291,37 +303,68 @@ test('room codes with source parentheses remain exact lookups', async () => {
 test('room search remains available across environments while block browsing stays development only', async () => {
   process.env.NODE_ENV = 'production';
   delete process.env.ENABLE_DEVELOPMENT_ROOM_DIRECTORY;
-  const result = await jsonRequest('/api/rooms?q=AM-001');
-  assert.equal(result.status, 200);
-  assert.equal(result.body.success, true);
-  assert.equal(result.body.data[0].roomNumber, 'AM-001');
-  const blocks = await jsonRequest('/api/blocks');
-  assert.equal(blocks.status, 404);
-  const chat = await jsonRequest('/api/chat', { message: 'Where is AM-001?' });
-  assert.equal(chat.status, 200);
-  assert.equal(chat.body.verified, false);
-  assert.deepEqual(chat.body.rooms, []);
-  assert.match(chat.body.answer, /restricted to local development/);
-  process.env.NODE_ENV = 'development';
+  includeInternalRoomFields = true;
+  try {
+    const result = await jsonRequest('/api/rooms?q=AM-001');
+    assert.equal(result.status, 200);
+    assert.equal(result.body.success, true);
+    assert.equal(result.body.data[0].roomNumber, 'AM-001');
+    const blocks = await jsonRequest('/api/blocks');
+    assert.equal(blocks.status, 404);
+
+    const chat = await jsonRequest('/api/chat', { message: 'Where is AM-001?' }, '198.51.100.10');
+    assert.equal(chat.status, 200);
+    assert.equal(chat.body.verified, true);
+    assert.equal(chat.body.rooms[0].roomNumber, 'AM-001');
+    assert.deepEqual(Object.keys(chat.body.rooms[0]).sort(), [
+      'academicUnit', 'block', 'blockId', 'buildingId', 'floor', 'id', 'projectorLcd',
+      'qualityFlags', 'roomNumber', 'roomType', 'seatingCapacity', 'sharingStatus',
+    ]);
+    assert.doesNotMatch(chat.body.answer, /PRODUCTION-ONLY-ROOM-REMARK|Private sheet|source row|source date/i);
+    assert.doesNotMatch(JSON.stringify(chat.body), /PRODUCTION-ONLY-ROOM-REMARK|Private sheet|sourceSheet|sourceRow|sourceDate|"remarks"/i);
+
+    const classrooms = await jsonRequest('/api/chat', { message: 'Find classrooms in Amravati' }, '198.51.100.11');
+    assert.equal(classrooms.status, 200);
+    assert.equal(classrooms.body.provider, 'database');
+    assert.ok(classrooms.body.rooms.length > 0);
+
+    const blockList = await jsonRequest('/api/chat', { message: 'List blocks on campus.' }, '198.51.100.12');
+    assert.deepEqual(blockList.body.blocks, undefined);
+    assert.match(blockList.body.answer, /restricted to local development/);
+    const floorList = await jsonRequest('/api/chat', { message: 'Which floors are in Amravati?' }, '198.51.100.13');
+    assert.deepEqual(floorList.body.floors, undefined);
+    assert.match(floorList.body.answer, /restricted to local development/);
+  } finally {
+    includeInternalRoomFields = false;
+    process.env.NODE_ENV = 'development';
+    process.env.ENABLE_DEVELOPMENT_ROOM_DIRECTORY = 'true';
+  }
 });
 
-test('disabled room directory fails closed without querying rooms or Gemini', async () => {
+test('room chat stays available without the development flag while block and floor lists remain gated', async () => {
   const previous = process.env.ENABLE_DEVELOPMENT_ROOM_DIRECTORY;
   delete process.env.ENABLE_DEVELOPMENT_ROOM_DIRECTORY;
   const beforeQueries = databaseQueries;
   const beforeGemini = geminiRequests;
-  const result = await jsonRequest('/api/chat', { message: 'Where is AM-001?' });
+  const result = await jsonRequest('/api/chat', { message: 'Where is AM-001?' }, '198.51.100.20');
   assert.equal(result.status, 200);
-  assert.equal(result.body.verified, false);
-  assert.deepEqual(result.body.rooms, []);
-  assert.match(result.body.answer, /restricted to local development/);
-  assert.equal(databaseQueries, beforeQueries);
+  assert.equal(result.body.provider, 'database');
+  assert.equal(result.body.verified, true);
+  assert.equal(result.body.rooms[0].roomNumber, 'AM-001');
+  assert.ok(databaseQueries > beforeQueries);
   assert.equal(geminiRequests, beforeGemini);
 
-  const blocks = await jsonRequest('/api/chat', { message: 'List blocks on campus.' });
-  assert.equal(blocks.body.provider, 'database');
+  const blocks = await jsonRequest('/api/chat', { message: 'List blocks on campus.' }, '198.51.100.21');
+  assert.equal(blocks.body.verified, false);
   assert.deepEqual(blocks.body.blocks, undefined);
-  assert.equal(databaseQueries, beforeQueries);
+  assert.match(blocks.body.answer, /restricted to local development/);
+
+  const floors = await jsonRequest('/api/chat', { message: 'Which floors are in Amravati?' }, '198.51.100.22');
+  assert.equal(floors.body.verified, false);
+  assert.deepEqual(floors.body.floors, undefined);
+  assert.match(floors.body.answer, /restricted to local development/);
+  const queriesAfterRoomLookup = databaseQueries;
+  assert.equal(queriesAfterRoomLookup, beforeQueries + 2);
   assert.equal(geminiRequests, beforeGemini);
   if (previous === undefined) delete process.env.ENABLE_DEVELOPMENT_ROOM_DIRECTORY;
   else process.env.ENABLE_DEVELOPMENT_ROOM_DIRECTORY = previous;

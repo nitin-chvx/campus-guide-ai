@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
+const normalizeBlockName = (value) => String(value || "").trim().toLowerCase().replace(/\s+block$/, "").trim();
+
 function AIAssistant({
   apiBaseUrl,
   onViewOnMap,
   canViewOnMap,
+  campusLocations = [],
   selectedBuildingId,
   selectedBuildingName,
   selectedLocationContext,
@@ -150,6 +153,7 @@ function AIAssistant({
               ? [result.contextBuilding]
               : [],
           contextBuilding: result.contextBuilding?.is_verified === true ? result.contextBuilding : null,
+          rooms: Array.isArray(result.rooms) ? result.rooms : [],
         },
       ]);
     } catch (error) {
@@ -311,7 +315,7 @@ function AIAssistant({
                 msg.role === "user"
                   ? "user-message"
                   : "ai-message"
-              } ${msg.buildings?.length ? "has-building-results" : ""}`}
+              } ${msg.buildings?.length || msg.rooms?.length ? "has-building-results" : ""}`}
             >
 
               {/* AI AVATAR */}
@@ -388,6 +392,52 @@ function AIAssistant({
                         </article>
                       );
                     })}
+                  </div>
+                )}
+
+                {msg.rooms?.length > 0 && (
+                  <div className="building-result-list room-result-list" aria-label="Classroom results">
+                    {msg.rooms.slice(0, 5).map((room, index) => {
+                      const hasValue = (value) => value !== null && value !== undefined && String(value).trim() !== "";
+                      const matchingBlock = campusLocations.find((location) =>
+                        location?.is_verified === true && normalizeBlockName(location.name) === normalizeBlockName(room?.block)
+                      );
+                      const canOpenMap = Boolean(matchingBlock && canViewOnMap?.(matchingBlock));
+                      const details = [
+                        ["Block", room?.block],
+                        ["Floor", room?.floor],
+                        ["Department", room?.academicUnit ?? room?.department],
+                        ["Room type", room?.roomType],
+                      ].filter(([, value]) => hasValue(value));
+
+                      return (
+                        <article className="building-result-card room-result-card" key={room?.id || `${room?.roomNumber || "room"}-${index}`}>
+                          {hasValue(room?.roomNumber) && (
+                            <div className="building-result-heading room-result-heading">
+                              <div><h3>{room.roomNumber}</h3></div>
+                            </div>
+                          )}
+                          {details.length > 0 && (
+                            <dl className="building-result-details room-result-details">
+                              {details.map(([label, value]) => (
+                                <div key={label}>
+                                  <dt>{label}</dt>
+                                  <dd>{String(value)}</dd>
+                                </div>
+                              ))}
+                            </dl>
+                          )}
+                          {canOpenMap && (
+                            <div className="building-map-action">
+                              <button type="button" className="building-map-button" onClick={() => onViewOnMap?.(matchingBlock)}>
+                                View on Map <span aria-hidden="true">→</span>
+                              </button>
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}
+                    {msg.rooms.length > 5 && <p className="room-result-more">+{msg.rooms.length - 5} more</p>}
                   </div>
                 )}
 
