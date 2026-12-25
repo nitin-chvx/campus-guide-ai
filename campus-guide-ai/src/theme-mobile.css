@@ -397,15 +397,73 @@
 
   .locations-card.location-sheet {
     inset: auto 8px calc(var(--mobile-nav-bottom) + var(--mobile-nav-height) + var(--mobile-nav-gap)) !important;
-    background: var(--mobile-surface-strong) !important;
-    border-color: var(--mobile-border) !important;
+    color: var(--mobile-dark-text) !important;
+    background: var(--mobile-cream) !important;
+    border: 1px solid rgba(15, 42, 34, 0.14) !important;
+    border-radius: 22px 22px 0 0 !important;
     box-shadow: 0 10px 28px rgba(2, 5, 15, 0.36) !important;
-    backdrop-filter: blur(8px) !important;
+    backdrop-filter: none !important;
   }
 
+  .locations-card.location-sheet h2,
+  .locations-card.location-sheet .locations-header,
+  .locations-card.location-sheet .location-info strong,
+  .locations-card.location-sheet .location-info span {
+    color: var(--mobile-dark-text) !important;
+  }
+
+  .locations-card.location-sheet .section-label,
+  .locations-card.location-sheet .location-info span {
+    color: #426255 !important;
+  }
+
+  .location-search {
+    color: var(--mobile-dark-text) !important;
+    background: #fff !important;
+    border: 1px solid rgba(15, 42, 34, 0.16) !important;
+    box-shadow: none !important;
+  }
+  .location-search input,
+  .location-search input::placeholder { color: var(--mobile-dark-text) !important; }
+  .location-search input::placeholder { opacity: .58 !important; }
+  .location-search-symbol { display: grid; flex: 0 0 20px; place-items: center; color: var(--mobile-deep-green) !important; }
+  .location-search-symbol svg { display: block !important; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .location-search-fallback { display: none !important; }
+  .location-search button,
+  .locations-card.location-sheet .clear-map-selection {
+    color: var(--mobile-cream) !important;
+    background: var(--mobile-deep-green) !important;
+    border-color: var(--mobile-deep-green) !important;
+  }
+  .locations-card.location-sheet .location-count { color: var(--mobile-dark-text) !important; background: var(--mobile-accent) !important; }
+  .locations-card.location-sheet .location-arrow,
+  .locations-card.location-sheet .location-selected-label { color: var(--mobile-deep-green) !important; }
+
+  .locations-card.location-sheet .location-item {
+    color: var(--mobile-dark-text) !important;
+    background: transparent !important;
+    border-color: rgba(15, 42, 34, 0.12) !important;
+  }
+  .locations-card.location-sheet .location-item:hover,
+  .locations-card.location-sheet .location-item.selected {
+    background: rgba(95, 208, 143, 0.18) !important;
+    border-color: rgba(11, 61, 46, 0.25) !important;
+  }
+  .location-icon,
+  .map-selected-icon {
+    color: var(--mobile-cream) !important;
+    background: var(--mobile-deep-green) !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+  .location-icon-fallback { display: none !important; }
+  .location-type-svg { display: block !important; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
   .map-selected-card {
-    background: rgba(20, 28, 49, 0.98) !important;
-    border-color: var(--mobile-border) !important;
+    color: var(--mobile-dark-text) !important;
+    background: var(--mobile-cream) !important;
+    border-color: rgba(15, 42, 34, 0.14) !important;
+    box-shadow: 0 12px 28px rgba(2, 5, 15, 0.3) !important;
   }
 
   .map-selected-content strong,
@@ -413,22 +471,49 @@
   .map-classroom-panel h3,
   .map-classroom-list strong,
   .map-classroom-list dd {
-    color: var(--mobile-text) !important;
+    color: var(--mobile-dark-text) !important;
+  }
+  .map-selected-content > span:first-child,
+  .map-selected-details dt {
+    color: var(--mobile-deep-green) !important;
   }
 
   .map-selected-card > button,
   .map-classroom-panel-heading button,
   .location-close,
   .clear-button {
-    color: var(--mobile-text) !important;
-    background: rgba(167, 180, 220, 0.14) !important;
+    color: var(--mobile-dark-text) !important;
+    background: var(--mobile-cream) !important;
+    border: 1px solid rgba(15, 42, 34, 0.2) !important;
   }
 
   .map-controls button {
-    color: var(--mobile-text) !important;
-    background: rgba(31, 40, 67, 0.96) !important;
-    border-color: var(--mobile-border) !important;
+    color: var(--mobile-deep-green) !important;
+    background: var(--mobile-cream) !important;
+    border-color: rgba(15, 42, 34, 0.15) !important;
   }
+  .map-control-fallback { display: none !important; }
+  .map-control-svg { display: block !important; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  .map-selected-actions .map-ask-ai-button {
+    display: flex !important;
+    width: 100% !important;
+    grid-column: 1 / -1;
+    min-height: 46px;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    color: var(--mobile-cream) !important;
+    background: var(--mobile-deep-green) !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  .map-ask-ai-button svg { display: block !important; width: 19px; height: 19px; fill: none; stroke: var(--mobile-accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+  .search-section::before,
+  .search-section::after,
+  .search-box::before,
+  .search-box::after { display: none !important; content: none !important; }
 
   .chat-container {
     background: rgba(15, 22, 41, 0.9) !important;

@@ -266,11 +266,24 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
   }, []);
 
   const getLocationIcon = (type) => {
-    if (type === "Library") return "L";
-    if (type === "Lab") return "⌘";
-    if (type === "Food") return "F";
-    if (type === "Facility") return "W";
-    return "•";
+    const label = String(type || "").toLowerCase();
+    const kind = label.includes("library") ? "library"
+      : label.includes("lab") || label.includes("laboratory") ? "lab"
+        : label.includes("food") || label.includes("canteen") ? "food"
+          : label.includes("hostel") || label.includes("residential") ? "hostel"
+            : label.includes("health") || label.includes("hospital") || label.includes("medical") ? "health"
+              : label.includes("sport") || label.includes("gym") ? "sports"
+                : "building";
+    const fallback = kind === "library" ? "L" : kind === "lab" ? "⌘" : kind === "food" ? "F" : kind === "hostel" ? "H" : kind === "health" ? "+" : kind === "sports" ? "S" : "•";
+    return <><span className="location-icon-fallback">{fallback}</span><svg className="location-type-svg" viewBox="0 0 24 24" aria-hidden="true" style={{ display: "none" }}>
+      {kind === "library" ? <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" /><path d="M4 6h12m-9 4h9m-9 4h9" /></> :
+        kind === "lab" ? <><path d="M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3" /><path d="M8 16h8" /></> :
+          kind === "food" ? <><path d="M5 3v7m4-7v7M3 7h8m-4 3v11M16 3v18m0-18c4 2 5 8 0 10" /></> :
+            kind === "hostel" ? <><path d="M3 21V7l9-4 9 4v14" /><path d="M7 21v-7h10v7M7 9h.01M12 9h.01M17 9h.01" /></> :
+              kind === "health" ? <><path d="M12 3 4 7v5c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7l-8-4Z" /><path d="M12 8v8m-4-4h8" /></> :
+                kind === "sports" ? <><circle cx="12" cy="12" r="9" /><path d="m8 4 2 4-3 3m9-7-2 4 3 3m-9 8 1-5m7 5-1-5m-6-3h6" /></> :
+                  <><path d="M3 21h18M5 21V8l7-5 7 5v13" /><path d="M9 21v-7h6v7M8 10h.01M16 10h.01" /></>}
+    </svg></>;
   };
 
   const searchQuery = search.toLowerCase().trim();
@@ -725,7 +738,7 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
                 aria-label="Zoom in"
                 title="Zoom in"
               >
-                +
+                <span className="map-control-fallback">+</span><svg className="map-control-svg" viewBox="0 0 24 24" aria-hidden="true" style={{ display: "none" }}><path d="M12 5v14M5 12h14" /></svg>
               </button>
 
               <button
@@ -735,7 +748,7 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
                 aria-label="Zoom out"
                 title="Zoom out"
               >
-                −
+                <span className="map-control-fallback">−</span><svg className="map-control-svg" viewBox="0 0 24 24" aria-hidden="true" style={{ display: "none" }}><path d="M5 12h14" /></svg>
               </button>
 
               <button
@@ -744,7 +757,7 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
                 aria-label="Reset map view"
                 title="Reset map view"
               >
-                ↺
+                <span className="map-control-fallback">↻</span><svg className="map-control-svg" viewBox="0 0 24 24" aria-hidden="true" style={{ display: "none" }}><path d="M20 11a8 8 0 1 0 2 5" /><path d="M20 4v7h-7" /></svg>
               </button>
 
             </div>
@@ -810,7 +823,6 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
                               : "Some source fields are incomplete; missing values are left unknown."}
                         </p>
                       )}
-                      <p className="room-quality-note">Room coordinates are not provided; no map marker is shown.</p>
                     </>
                   ) : (
                     <>
@@ -823,14 +835,6 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
                           <dt>Zone</dt>
                           <dd>{selectedLocation.zone || "Unavailable in verified records."}</dd>
                         </div>
-                        <div>
-                          <dt>Coordinates</dt>
-                          <dd>
-                            {hasValidCoordinates
-                              ? `${selectedLocation.latitude}, ${selectedLocation.longitude}`
-                              : "Coordinates unavailable"}
-                          </dd>
-                        </div>
                       </dl>
                     </>
                   )}
@@ -839,12 +843,9 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
                     {roomDirectory.status === "ready" && matchingClassrooms.length > 0 && <button type="button" onClick={loadClassrooms}>Find Classrooms</button>}
                     {hasSavedCoordinates && <button type="button" onClick={openDirections}>Get Directions</button>}
                     {selectedLocationPhotos.length > 0 && <button type="button" onClick={openPhotos}>View Photos</button>}
-                    <button type="button" onClick={() => onAskAboutLocation?.(selectedLocation)}>Ask About It (AI)</button>
+                    <button className="map-ask-ai-button" type="button" onClick={() => onAskAboutLocation?.(selectedLocation)}><svg viewBox="0 0 24 24" aria-hidden="true" style={{ display: "none" }}><path d="m12 2 1.7 6.3L20 10l-6.3 1.7L12 18l-1.7-6.3L4 10l6.3-1.7L12 2Z" /><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z" /></svg>Ask About It (AI)</button>
                   </div>
 
-                  {!selectedLocationPhotos.length && (
-                    <p className="map-selected-action-note">No photos are available for this location.</p>
-                  )}
                   {hasSavedCoordinates && (
                     <p className="map-selected-action-note">
                       Directions use saved coordinates as a map pin; the pin may not mark an accessible entrance{selectedLocation.is_verified === true ? "." : " and is unverified."}
@@ -959,7 +960,7 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
 
           <div className="location-search">
 
-            <span>⌕</span>
+            <span className="location-search-symbol"><span className="location-search-fallback">⌕</span><svg viewBox="0 0 24 24" aria-hidden="true" style={{ display: "none" }}><circle cx="10.8" cy="10.8" r="6.4" /><path d="m16 16 4.5 4.5" /></svg></span>
 
             <input
               type="text"
