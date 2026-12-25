@@ -131,8 +131,10 @@ const photosByName = {
   "sports grounds": [
     { src: p_sports_ground_1, caption: null, altText: "Sports Grounds" },
     { src: p_sports_ground_2, caption: null, altText: "Sports Grounds" },
-    { src: p_cricket_ground_1, caption: "Cricket ground", altText: "Sports Grounds" },
-    { src: p_cricket_ground_2, caption: "Cricket ground", altText: "Sports Grounds" },
+  ],
+  "cricket ground": [
+    { src: p_cricket_ground_1, caption: null, altText: "Cricket Ground" },
+    { src: p_cricket_ground_2, caption: null, altText: "Cricket Ground" },
   ],
   "stationery shop": [
     { src: p_stationery_shop_1, caption: null, altText: "Stationery Shop" },
