@@ -1604,7 +1604,7 @@ function App() {
 
             <p className="home-mobile-kicker" style={{ display: "none" }}>YOUR CAMPUS GUIDE</p>
             <h1 className="home-mobile-title" style={{ display: "none" }}>Ask. Explore.<br /><span>Navigate.</span></h1>
-            <p className="home-mobile-copy" style={{ display: "none" }}></p>
+            <p className="home-mobile-copy" style={{ display: "none" }}>Your AI companion for everything on campus.</p>
 
           </section>
 
@@ -1616,7 +1616,7 @@ function App() {
             <div className={`search-box${search ? " has-value" : ""}`}>
 
               <span className="search-symbol">
-                <svg viewBox="0 0 24 24" aria-hidden="true" style={{ display: "none" }}><circle cx="10.8" cy="10.8" r="6.4" /><path d="m16 16 4.5 4.5" /></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true" style={{ display: "none" }}><path d="m12 2 1.7 6.3L20 10l-6.3 1.7L12 18l-1.7-6.3L4 10l6.3-1.7L12 2Z" /><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z" /></svg>
                 <span className="search-symbol-fallback">⌕</span>
               </span>
 
@@ -1630,7 +1630,7 @@ function App() {
                 placeholder="Search a building, classroom, lab..."
               />
 
-              {!search && <span className="mobile-search-placeholder" aria-hidden="true" style={{ display: "none" }}>Search campus...</span>}
+              {!search && <span className="mobile-search-placeholder" aria-hidden="true" style={{ display: "none" }}>Search rooms and places...</span>}
 
               {search && (
                 <button
@@ -1657,6 +1657,10 @@ function App() {
                 Explore
                 <span>→</span>
               </button>
+
+              {search && <button className="mobile-search-submit" style={{ display: "none" }} type="button" aria-label="Explore search results" onClick={() => {
+                if (searchResults.length > 0) setSelectedLocation(searchResults[0]);
+              }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6" /></svg></button>}
 
             </div>
 
@@ -1935,7 +1939,7 @@ function App() {
               <section className="home-action-grid" aria-label="Quick actions" style={{ display: "none" }}>
                 <button className="home-action-card" type="button" onClick={goAI}>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1" /><path d="m12 8 1.25 2.75L16 12l-2.75 1.25L12 16l-1.25-2.75L8 12l2.75-1.25L12 8Z" /></svg>
-                  <span>Ask AI</span>
+                  <span>AI Assistant</span>
                 </button>
                 <button className="home-action-card" type="button" onClick={goMap}>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z" /><path d="M9 3v15m6-12v15" /></svg>
@@ -1945,9 +1949,19 @@ function App() {
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" /><path d="M4 6h12m-9 4h9m-9 4h9" /></svg>
                   <span>Library</span>
                 </button>
+                <button className="home-action-card" type="button" onClick={() => handleQuickPlace({ name: "Labs", searchTerm: "Lab" }, true)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6m-5 0v7l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3" /><path d="M8 16h8" /></svg>
+                  <span>Labs</span>
+                </button>
               </section>
 
               {/* QUICK DESTINATIONS */}
+
+              <button className="home-map-banner" style={{ display: "none" }} type="button" onClick={goMap}>
+                <span className="home-map-banner-image" aria-hidden="true" />
+                <span className="home-map-banner-copy"><strong>Explore the campus</strong><small>Buildings and places on the map</small></span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+              </button>
 
               <section className="quick-section">
 
