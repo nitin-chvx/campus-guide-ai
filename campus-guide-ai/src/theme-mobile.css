@@ -1145,6 +1145,27 @@
     font-size: 10px !important;
   }
   .suggestion-list .suggestion-arrow { display: none !important; }
+  .suggestion-button.chat-retry-button,
+  .suggestion-button.chat-retry-button:hover:not(:disabled),
+  .suggestion-button.chat-retry-button:focus,
+  .suggestion-button.chat-retry-button:active,
+  .suggestion-button.chat-retry-button:disabled {
+    color: var(--mobile-dark-text) !important;
+    background: var(--mobile-cream) !important;
+    border: 1px solid rgba(15, 42, 34, 0.2) !important;
+  }
+  .suggestion-button.chat-retry-button .suggestion-arrow { color: var(--mobile-dark-text) !important; }
+  .suggestion-button.chat-retry-button:disabled {
+    border-color: rgba(15, 42, 34, 0.42) !important;
+    box-shadow: inset 0 0 0 1px rgba(15, 42, 34, 0.12) !important;
+    opacity: 1 !important;
+    cursor: not-allowed !important;
+  }
+  .suggestion-button.chat-retry-button:disabled .suggestion-arrow { color: var(--mobile-dark-text) !important; }
+  .suggestion-button.chat-retry-button:focus-visible {
+    outline: 3px solid var(--mobile-accent) !important;
+    outline-offset: 2px !important;
+  }
   .ai-trust-note {
     order: 3 !important;
     display: flex !important;

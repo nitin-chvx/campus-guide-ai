@@ -397,7 +397,7 @@ function AIAssistant({
                 {msg.role === "ai" && msg.retryQuestion && (
                   <button
                     type="button"
-                    className="suggestion-button"
+                    className="suggestion-button chat-retry-button"
                     onClick={() => sendMessage(msg.retryQuestion, true)}
                     disabled={isTyping}
                   >
