@@ -505,6 +505,7 @@
   .map-selected-details dt {
     color: var(--mobile-deep-green) !important;
   }
+  .map-selected-action-note { color: var(--mobile-dark-text) !important; }
 
   .map-selected-card > button,
   .location-close,
@@ -529,6 +530,87 @@
   .map-classroom-list dd { color: var(--mobile-dark-text) !important; }
   .map-classroom-list span,
   .map-classroom-list dt { color: var(--mobile-deep-green) !important; }
+
+  .map-selected-card.is-classroom-view {
+    height: 60dvh !important;
+    max-height: min(60dvh, calc(100% - 20px)) !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+  .map-selected-card.is-classroom-view > .map-location-details-view { display: none !important; }
+  .map-selected-card.is-classroom-view > button { display: none !important; }
+  .map-classroom-view {
+    display: flex !important;
+    min-width: 0;
+    min-height: 0;
+    width: 100%;
+    flex: 1 1 auto;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 12px;
+    color: var(--mobile-dark-text) !important;
+    background: var(--mobile-cream) !important;
+    animation: classroom-view-enter 250ms ease-out both;
+  }
+  .map-classroom-view-header {
+    display: flex;
+    min-width: 0;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 11px;
+    padding-bottom: 11px;
+    border-bottom: 1px solid rgba(15, 42, 34, 0.16);
+  }
+  .map-classroom-view-header button {
+    min-height: 38px;
+    flex: 0 0 auto;
+    padding: 0 12px;
+    color: var(--mobile-dark-text) !important;
+    background: #fff !important;
+    border: 1px solid rgba(15, 42, 34, 0.24) !important;
+    border-radius: 10px;
+    font-weight: 700;
+  }
+  .map-classroom-view-header > div { min-width: 0; }
+  .map-classroom-view-header h3 {
+    margin: 0;
+    color: var(--mobile-dark-text) !important;
+    font-size: 17px;
+    line-height: 1.25;
+  }
+  .map-classroom-view-header span {
+    display: block;
+    overflow: hidden;
+    margin-top: 2px;
+    color: var(--mobile-deep-green) !important;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .map-classroom-view .map-classroom-list {
+    min-height: 0;
+    max-height: none !important;
+    flex: 1 1 auto;
+    align-content: start;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px 3px 2px 0;
+  }
+  .map-classroom-view-message {
+    flex: 1 1 auto;
+    margin: 12px 0 0;
+    color: var(--mobile-dark-text) !important;
+    line-height: 1.45;
+  }
+  @keyframes classroom-view-enter {
+    from { opacity: 0; transform: translateX(12px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .map-classroom-view { animation: none !important; }
+  }
 
   .map-controls button {
     color: var(--mobile-deep-green) !important;

@@ -175,19 +175,17 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [photoGalleryOpen, selectedLocationPhotos.length]);
 
-  const loadClassrooms = async (forceReload = false) => {
+  const loadClassrooms = async () => {
     if (!selectedLocation) return;
     setActionNotice("");
-    if (!forceReload && classroomPanel.locationId === selectedLocation.id && classroomPanel.open) {
-      setClassroomPanel((current) => ({ ...current, open: false }));
-      return;
-    }
-    if (!forceReload && classroomPanel.locationId === selectedLocation.id && ["loading", "ready", "empty"].includes(classroomPanel.status)) {
-      setClassroomPanel((current) => ({ ...current, open: true }));
-      return;
-    }
-
-    setClassroomPanel({ locationId: selectedLocation.id, open: true, status: matchingClassrooms.length ? "ready" : "empty", rooms: matchingClassrooms, error: "" });
+    const requestId = ++classroomRequestRef.current;
+    const locationId = selectedLocation.id;
+    const rooms = matchingClassrooms;
+    setClassroomPanel({ locationId, open: true, status: "loading", rooms: [], error: "" });
+    requestAnimationFrame(() => {
+      if (requestId !== classroomRequestRef.current) return;
+      setClassroomPanel({ locationId, open: true, status: rooms.length ? "ready" : "empty", rooms, error: "" });
+    });
   };
 
   const hasSavedCoordinates = Boolean(
@@ -769,7 +767,8 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
             {/* SELECTED LOCATION INFORMATION */}
 
             {selectedLocation && (
-              <div className="map-selected-card">
+              <div className={`map-selected-card${classroomPanel.open && classroomPanel.locationId === selectedLocation.id ? " is-classroom-view" : ""}`}>
+                <div className="map-location-details-view" style={{ display: "contents" }}>
 
                 <div className="map-selected-icon">
                   {getLocationIcon(selectedLocation.type)}
@@ -863,7 +862,7 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
                       {classroomPanel.status === "error" && (
                         <>
                           <p role="status">{classroomPanel.error}</p>
-                          <button type="button" className="map-classroom-retry" onClick={() => loadClassrooms(true)}>Try again</button>
+                          <button type="button" className="map-classroom-retry" onClick={loadClassrooms}>Try again</button>
                         </>
                       )}
                       {classroomPanel.status === "empty" && <p>No room records are linked to this building or block.</p>}
@@ -886,6 +885,8 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
                   )}
                 </div>
 
+                </div>
+
                 <button
                   type="button"
                   onClick={clearSelection}
@@ -894,6 +895,40 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
                   ×
                 </button>
 
+                {classroomPanel.open && classroomPanel.locationId === selectedLocation.id && (
+                  <section className="map-classroom-view" style={{ display: "none" }} aria-live="polite">
+                    <header className="map-classroom-view-header">
+                      <button type="button" onClick={() => setClassroomPanel((current) => ({ ...current, open: false }))} aria-label="Back to location details">Back</button>
+                      <div>
+                        <h3>Classrooms</h3>
+                        <span>{selectedLocation.kind === "room" ? selectedLocation.block || "Block unavailable" : selectedLocation.name}</span>
+                      </div>
+                    </header>
+                    {classroomPanel.status === "loading" && <p className="map-classroom-view-message" role="status">Loading rooms linked to this location…</p>}
+                    {classroomPanel.status === "error" && (
+                      <div className="map-classroom-view-message" role="status">
+                        <p>{classroomPanel.error}</p>
+                        <button type="button" className="map-classroom-retry" onClick={loadClassrooms}>Try again</button>
+                      </div>
+                    )}
+                    {classroomPanel.status === "empty" && <p className="map-classroom-view-message">No room records are linked to this building or block.</p>}
+                    {classroomPanel.status === "ready" && (
+                      <ul className="map-classroom-list">
+                        {classroomPanel.rooms.map((room) => (
+                          <li key={room.id}>
+                            <strong>{room.roomNumber || "Room number unavailable"}</strong>
+                            <span>{room.block || "Block unavailable"}</span>
+                            <dl>
+                              {[["Floor", room.floor], ["Department", room.academicUnit], ["Room type", room.roomType]]
+                                .filter(([, value]) => value !== null && value !== undefined && value !== "")
+                                .map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+                            </dl>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )}
               </div>
             )}
         </div>
