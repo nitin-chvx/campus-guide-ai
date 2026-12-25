@@ -1470,7 +1470,7 @@ function App() {
             <svg viewBox="0 0 48 48" role="img">
               <defs>
                 <linearGradient id="campus-cap-gradient" x1="5" y1="38" x2="42" y2="8" gradientUnits="userSpaceOnUse">
-                  <stop stopColor="#0b3d2e" />
+                  <stop stopColor="#5fd08f" />
                   <stop offset="1" stopColor="#5fd08f" />
                 </linearGradient>
               </defs>
@@ -1982,7 +1982,7 @@ function App() {
                 <div className="quick-grid quick-grid-mobile" style={{ display: "none" }}>
 
                   {[
-                    ...quickPlaces.filter((place) => place.name !== "Washrooms").map((place) => ({
+                    ...quickPlaces.filter((place) => !["Washrooms", "Library", "Labs"].includes(place.name)).map((place) => ({
                       ...place,
                       searchTerm: place.name === "Labs" ? "Lab" : place.name,
                     })),

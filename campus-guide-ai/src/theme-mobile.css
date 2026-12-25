@@ -288,16 +288,6 @@
     letter-spacing: 0.2em;
   }
 
-  .home-mobile-kicker::before {
-    position: absolute;
-    top: 50%;
-    left: 0;
-    width: 18px;
-    height: 2px;
-    content: "";
-    background: var(--mobile-accent);
-  }
-
   .hero .home-mobile-title {
     margin-bottom: 0 !important;
     max-width: none !important;
@@ -797,11 +787,22 @@
 
   .search-box .explore-button { display: none !important; }
 
-  .location-type,
+  .location-type {
+    color: var(--mobile-accent) !important;
+    background: transparent !important;
+    border-color: transparent !important;
+  }
+
   .location-verification-pill.is-verified {
     color: var(--mobile-dark-text) !important;
-    background: rgba(95, 208, 143, 0.24) !important;
-    border-color: rgba(95, 208, 143, 0.48) !important;
+    background: var(--mobile-accent) !important;
+    border-color: var(--mobile-accent) !important;
+  }
+
+  .search-box .clear-button {
+    color: var(--mobile-cream) !important;
+    background: var(--mobile-deep-green) !important;
+    border-color: var(--mobile-deep-green) !important;
   }
 
   .quick-section {
