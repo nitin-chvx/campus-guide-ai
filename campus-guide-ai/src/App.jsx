@@ -3,7 +3,7 @@ import "./App.css";
 import "./theme-mobile.css";
 import AIAssistant from "./components/AIAssistant";
 import LandingPage from "./components/LandingPage";
-import { locationPhotos } from "./data/locationPhotos";
+import { getLocationPhotos } from "./data/locationPhotos";
 import { formatScheduleTime, readScheduleEntries } from "./data/scheduleStorage";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -142,7 +142,7 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
   ) || listSelectedLocation;
   const selectedLocationPhotos = selectedLocation?.kind === "room"
     ? []
-    : locationPhotos[selectedLocation?.id] || [];
+    : getLocationPhotos(selectedLocation);
 
   const matchingClassrooms = (() => {
     if (!selectedLocation || roomDirectory.status !== "ready") return [];
@@ -1308,7 +1308,7 @@ function App() {
   ];
   const selectedLocationPhotos = selectedLocation?.kind === "room"
     ? []
-    : locationPhotos[selectedLocation?.id] || [];
+    : getLocationPhotos(selectedLocation);
   const roomSearchState = !search.trim()
     ? "idle"
     : roomSearchSnapshot.query === search.trim()
