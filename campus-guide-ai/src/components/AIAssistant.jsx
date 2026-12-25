@@ -126,7 +126,7 @@ function AIAssistant({
         throw new Error("Campus AI returned an unexpected response. Please try again.");
       }
 
-      if (selectedBuildingId && result.contextBuilding?.id !== selectedBuildingId) {
+      if (selectedBuildingId && result.contextBuilding && result.contextBuilding.id !== selectedBuildingId) {
         throw new Error("The selected campus building could not be verified. Please try again.");
       }
 
