@@ -483,6 +483,17 @@
     box-shadow: 0 12px 28px rgba(2, 5, 15, 0.3) !important;
   }
 
+  .map-classroom-panel {
+    box-sizing: border-box !important;
+    width: calc(100% + 24px) !important;
+    margin: 12px -12px 0 !important;
+    color: var(--mobile-dark-text) !important;
+    background: var(--mobile-cream) !important;
+    border: 1px solid rgba(15, 42, 34, 0.18) !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
   .map-selected-content strong,
   .map-selected-details dd,
   .map-classroom-panel h3,
@@ -496,13 +507,28 @@
   }
 
   .map-selected-card > button,
-  .map-classroom-panel-heading button,
   .location-close,
   .clear-button {
     color: var(--mobile-dark-text) !important;
     background: var(--mobile-cream) !important;
     border: 1px solid rgba(15, 42, 34, 0.2) !important;
   }
+
+  .map-classroom-panel-heading button {
+    color: var(--mobile-dark-text) !important;
+    background: #fff !important;
+    border: 1px solid rgba(15, 42, 34, 0.28) !important;
+  }
+  .map-classroom-panel > p { color: var(--mobile-dark-text) !important; }
+  .map-classroom-list li {
+    color: var(--mobile-dark-text) !important;
+    background: #fff !important;
+    border-color: rgba(15, 42, 34, 0.16) !important;
+  }
+  .map-classroom-list strong,
+  .map-classroom-list dd { color: var(--mobile-dark-text) !important; }
+  .map-classroom-list span,
+  .map-classroom-list dt { color: var(--mobile-deep-green) !important; }
 
   .map-controls button {
     color: var(--mobile-deep-green) !important;
