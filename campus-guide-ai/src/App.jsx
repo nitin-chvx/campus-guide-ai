@@ -19,6 +19,7 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
   const [roomSearchSnapshot, setRoomSearchSnapshot] = useState({ query: "", status: "idle", results: [], error: "" });
   const [listSelectedLocation, setListSelectedLocation] = useState(null);
   const [classroomPanel, setClassroomPanel] = useState({ locationId: null, open: false, status: "idle", rooms: [], error: "" });
+  const [classroomSearch, setClassroomSearch] = useState("");
   const [roomDirectory, setRoomDirectory] = useState({ status: "loading", rooms: [] });
   const [actionNotice, setActionNotice] = useState("");
   const [photoGalleryOpen, setPhotoGalleryOpen] = useState(false);
@@ -158,6 +159,7 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
   useEffect(() => {
     classroomRequestRef.current += 1;
     setClassroomPanel({ locationId: selectedLocation?.id || null, open: false, status: "idle", rooms: [], error: "" });
+    setClassroomSearch("");
     setActionNotice("");
     setPhotoGalleryOpen(false);
     setPhotoGalleryIndex(0);
@@ -187,6 +189,19 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
       setClassroomPanel({ locationId, open: true, status: rooms.length ? "ready" : "empty", rooms, error: "" });
     });
   };
+
+  const closeClassrooms = () => {
+    classroomRequestRef.current += 1;
+    setClassroomPanel((current) => ({ ...current, open: false }));
+    setClassroomSearch("");
+  };
+
+  const normalizedClassroomSearch = classroomSearch.toLowerCase().replace(/[\s-]/g, "");
+  const filteredClassroomRooms = classroomPanel.rooms.filter((room) => {
+    if (!normalizedClassroomSearch) return true;
+    return [room.roomNumber, room.academicUnit, room.department, room.roomType, room.floor]
+      .some((value) => String(value ?? "").toLowerCase().replace(/[\s-]/g, "").includes(normalizedClassroomSearch));
+  });
 
   const hasSavedCoordinates = Boolean(
     selectedLocation?.latitude !== null && selectedLocation?.latitude !== undefined && selectedLocation.latitude !== "" &&
@@ -898,12 +913,31 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
                 {classroomPanel.open && classroomPanel.locationId === selectedLocation.id && (
                   <section className="map-classroom-view" style={{ display: "none" }} aria-live="polite">
                     <header className="map-classroom-view-header">
-                      <button type="button" onClick={() => setClassroomPanel((current) => ({ ...current, open: false }))} aria-label="Back to location details">Back</button>
+                      <button type="button" onClick={closeClassrooms} aria-label="Back to location details">Back</button>
                       <div>
                         <h3>Classrooms</h3>
                         <span>{selectedLocation.kind === "room" ? selectedLocation.block || "Block unavailable" : selectedLocation.name}</span>
                       </div>
                     </header>
+                    <div className="map-classroom-search">
+                      <label className="visually-hidden" htmlFor="map-classroom-search-input">Search room or department</label>
+                      <input
+                        id="map-classroom-search-input"
+                        type="text"
+                        aria-label="Search room or department"
+                        placeholder="Search room or department"
+                        value={classroomSearch}
+                        onChange={(event) => setClassroomSearch(event.target.value)}
+                      />
+                      {classroomSearch && (
+                        <button type="button" onClick={() => setClassroomSearch("")} aria-label="Clear room search">×</button>
+                      )}
+                    </div>
+                    {classroomPanel.status === "ready" && (
+                      <p className="map-classroom-result-count" aria-live="polite">
+                        {filteredClassroomRooms.length} {filteredClassroomRooms.length === 1 ? "room" : "rooms"}
+                      </p>
+                    )}
                     {classroomPanel.status === "loading" && <p className="map-classroom-view-message" role="status">Loading rooms linked to this location…</p>}
                     {classroomPanel.status === "error" && (
                       <div className="map-classroom-view-message" role="status">
@@ -912,9 +946,12 @@ function MapPage({ campusLocations, selectedLocationId, onClearSelection, onAskA
                       </div>
                     )}
                     {classroomPanel.status === "empty" && <p className="map-classroom-view-message">No room records are linked to this building or block.</p>}
-                    {classroomPanel.status === "ready" && (
+                    {classroomPanel.status === "ready" && filteredClassroomRooms.length === 0 && (
+                      <p className="map-classroom-view-message" role="status">No rooms match your search.</p>
+                    )}
+                    {classroomPanel.status === "ready" && filteredClassroomRooms.length > 0 && (
                       <ul className="map-classroom-list">
-                        {classroomPanel.rooms.map((room) => (
+                        {filteredClassroomRooms.map((room) => (
                           <li key={room.id}>
                             <strong>{room.roomNumber || "Room number unavailable"}</strong>
                             <span>{room.block || "Block unavailable"}</span>
