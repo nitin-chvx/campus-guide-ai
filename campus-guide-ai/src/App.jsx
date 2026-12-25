@@ -1470,8 +1470,8 @@ function App() {
             <svg viewBox="0 0 48 48" role="img">
               <defs>
                 <linearGradient id="campus-cap-gradient" x1="5" y1="38" x2="42" y2="8" gradientUnits="userSpaceOnUse">
-                  <stop stopColor="#4e8dff" />
-                  <stop offset="1" stopColor="#b17bff" />
+                  <stop stopColor="#0b3d2e" />
+                  <stop offset="1" stopColor="#5fd08f" />
                 </linearGradient>
               </defs>
               <path d="m4 18 20-10 20 10-20 10L4 18Z" fill="none" stroke="url(#campus-cap-gradient)" strokeWidth="2.8" strokeLinejoin="round" />
@@ -1602,8 +1602,9 @@ function App() {
               without wasting time.
             </p>
 
-            <h1 className="home-mobile-title" style={{ display: "none" }}>Your <span>Campus Guide</span></h1>
-            <p className="home-mobile-copy" style={{ display: "none" }}>Ask · Explore · Navigate</p>
+            <p className="home-mobile-kicker" style={{ display: "none" }}>YOUR CAMPUS GUIDE</p>
+            <h1 className="home-mobile-title" style={{ display: "none" }}>Ask. Explore.<br /><span>Navigate.</span></h1>
+            <p className="home-mobile-copy" style={{ display: "none" }}></p>
 
           </section>
 
@@ -1615,7 +1616,7 @@ function App() {
             <div className={`search-box${search ? " has-value" : ""}`}>
 
               <span className="search-symbol">
-                <svg viewBox="0 0 24 24" aria-hidden="true" style={{ display: "none" }}><circle cx="10.8" cy="10.8" r="6.4" /><path d="m16 16 4.5 4.5M8.3 10.8h5M10.8 8.3v5" /></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true" style={{ display: "none" }}><circle cx="10.8" cy="10.8" r="6.4" /><path d="m16 16 4.5 4.5" /></svg>
                 <span className="search-symbol-fallback">⌕</span>
               </span>
 

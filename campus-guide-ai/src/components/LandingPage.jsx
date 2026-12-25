@@ -1,4 +1,4 @@
-import campusHero from "../assets/Golden Hour University Campus Panorama.png";
+﻿import campusHero from "../assets/campus-hero.webp";
 import "./LandingPage.css";
 
 const campusOptions = [
@@ -136,7 +136,7 @@ function LandingPage({ isEntering, onEnterCampus }) {
             </div>
           </section>
 
-          <span className="landing-side-note landing-side-note-left" aria-hidden="true">DISCOVER · NAVIGATE · BELONG</span>
+          <span className="landing-side-note landing-side-note-left" aria-hidden="true">DISCOVER Â· NAVIGATE Â· BELONG</span>
           <span className="landing-side-note landing-side-note-right" aria-hidden="true">CAMPUS GUIDE AI</span>
         </div>
       </section>
@@ -160,3 +160,4 @@ function LandingPage({ isEntering, onEnterCampus }) {
 }
 
 export default LandingPage;
+
